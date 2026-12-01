@@ -1,0 +1,42 @@
+package dev.noobiegg.cyclekeep
+
+import org.junit.Assert.*
+import org.junit.Test
+import java.time.LocalDate
+
+class RecordsTest {
+    private val entry = DayEntry(LocalDate.of(2024, 2, 29), Flow.LIGHT, true, listOf("Cramps"), "A note, with \"quotes\"\nand a newline")
+
+    @Test fun fullHistoryRoundTrips() {
+        assertEquals(listOf(entry), Records.decode(Records.encode(listOf(entry))))
+        assertTrue(Records.decode(Records.encode(emptyList())).isEmpty())
+    }
+    @Test fun datesAndPeriodStartsAreValidated() {
+        assertThrows(IllegalArgumentException::class.java) { entry.copy(date = LocalDate.now().plusDays(1)).validate() }
+        assertThrows(IllegalArgumentException::class.java) { entry.copy(flow = Flow.SPOTTING).validate() }
+        assertThrows(IllegalArgumentException::class.java) { entry.copy(symptoms = listOf("Unknown")).validate() }
+        assertThrows(IllegalArgumentException::class.java) { Records.encode(listOf(entry, entry)) }
+        assertThrows(IllegalArgumentException::class.java) { Records.decode("{}".toByteArray()) }
+    }
+    @Test fun cycleDayUsesOnlyExplicitStartsAndCalendarDates() {
+        assertNull(Records.cycleDay(listOf(entry.copy(periodStart = false))))
+        assertEquals(2L, Records.cycleDay(listOf(entry), LocalDate.of(2024, 3, 1)))
+        assertEquals(1L, Records.cycleDay(listOf(entry), entry.date))
+    }
+    @Test fun csvEscapesTextAndNeutralisesFormulaPrefixes() {
+        val csv = Records.csv(listOf(entry.copy(note = " =SUM(1,2)\n\"quoted\""))).toString(Charsets.UTF_8)
+        assertTrue(csv.contains("\"' =SUM(1,2)\n\"\"quoted\"\"\""))
+    }
+    @Test fun encryptedBackupIsPortableAuthenticatedAndRandomised() {
+        val plain = Records.encode(listOf(entry))
+        val pass = "test-only-long-passphrase".toCharArray()
+        val first = BackupCrypto.encrypt(plain, pass)
+        val second = BackupCrypto.encrypt(plain, pass)
+        assertFalse(first.contentEquals(second))
+        assertArrayEquals(plain, BackupCrypto.decrypt(first, pass))
+        assertThrows(IllegalArgumentException::class.java) { BackupCrypto.decrypt(first, "wrong passphrase".toCharArray()) }
+        first[first.lastIndex] = (first.last().toInt() xor 1).toByte()
+        assertThrows(IllegalArgumentException::class.java) { BackupCrypto.decrypt(first, pass) }
+        assertThrows(IllegalArgumentException::class.java) { BackupCrypto.decrypt(byteArrayOf(1, 2), pass) }
+    }
+}
