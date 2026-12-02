@@ -34,6 +34,7 @@ class CyclePatternTest {
         val sample = CyclePattern.samples(start)
         assertEquals(7, sample.count { it.periodStart })
         assertEquals(Flow.entries.toSet(), sample.map { it.flow }.toSet())
+        assertEquals(CyclePhase.entries.toSet(), sample.mapNotNull { it.phase }.toSet())
         assertTrue(sample.all { it.date <= start })
         assertEquals(sample.size, sample.map { it.date }.distinct().size)
         assertEquals(symptomOptions.toSet(), sample.flatMap { it.symptoms }.toSet())

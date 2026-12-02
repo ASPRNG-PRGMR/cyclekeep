@@ -42,7 +42,7 @@ class NavigationDeviceTest {
             screenshot("entry")
             compose.onNodeWithText("Cancel").performClick()
             compose.onNodeWithText("Calendar", useUnmergedTree = true).performClick()
-            compose.onNodeWithText("Your calendar.").assertIsDisplayed()
+            compose.onNodeWithTag("month-picker").assertIsDisplayed()
             compose.onNodeWithContentDescription("Previous month").performClick()
             compose.onNodeWithContentDescription("Next month").performClick()
             screenshot("calendar")

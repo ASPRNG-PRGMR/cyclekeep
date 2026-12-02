@@ -29,11 +29,11 @@ object CyclePattern {
     }
     fun samples(today: LocalDate = LocalDate.now()): List<DayEntry> = (0..6).flatMap { cycle ->
         val start = today.minusDays(3 + cycle * 28L)
-        (0..5).mapNotNull { day ->
+        ((0..5).toList() + listOf(7, 14, 21)).mapNotNull { day ->
             val date = start.plusDays(day.toLong())
             if (date > today) null else DayEntry(date,
-                listOf(Flow.MEDIUM, Flow.HEAVY, Flow.LIGHT, Flow.LIGHT, Flow.SPOTTING, Flow.NONE)[day],
-                day == 0, if (day == 0) symptomOptions else emptyList(), "Developer sample", if (day < 4) CyclePhase.MENSTRUATION else null)
+                listOf(Flow.MEDIUM, Flow.HEAVY, Flow.LIGHT, Flow.LIGHT, Flow.SPOTTING, Flow.NONE).getOrElse(day) { Flow.NONE },
+                day == 0, if (day == 0) symptomOptions else emptyList(), "Developer sample", when (day) { in 0..3 -> CyclePhase.MENSTRUATION; 7 -> CyclePhase.FOLLICULAR; 14 -> CyclePhase.OVULATION; 21 -> CyclePhase.LUTEAL; else -> null })
         }
     }.sortedBy { it.date }
 }
