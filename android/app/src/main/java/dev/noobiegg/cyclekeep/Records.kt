@@ -20,8 +20,8 @@ data class DayEntry(
     val symptoms: List<String> = emptyList(),
     val note: String = "",
 ) {
-    fun validate(today: LocalDate = LocalDate.now()): DayEntry {
-        require(!date.isAfter(today) && date.year >= 1900) { "Choose a date between 1900 and today." }
+    fun validate(today: LocalDate = LocalDate.now(), allowFutureDates: Boolean = false): DayEntry {
+        require((allowFutureDates || !date.isAfter(today)) && date.year in 1900..9999) { "Choose a supported date (1900–9999); future dates require developer mode." }
         require(!periodStart || flow.isPeriod) { "A period start needs light, medium, or heavy bleeding." }
         require(note.length <= 500) { "Keep notes to 500 characters or fewer." }
         require(symptoms.size <= symptomOptions.size && symptoms.distinct().size == symptoms.size && symptoms.all { it in symptomOptions }) {
@@ -35,12 +35,12 @@ object Records {
     const val MAX_BYTES = 8 * 1024 * 1024
     const val MAX_ENTRIES = 10000
 
-    fun encode(entries: List<DayEntry>): ByteArray {
+    fun encode(entries: List<DayEntry>, allowFutureDates: Boolean = false): ByteArray {
         require(entries.size <= MAX_ENTRIES) { "This version supports up to 10,000 entries." }
         require(entries.map { it.date }.distinct().size == entries.size) { "Duplicate dates are not supported." }
         val items = JSONArray()
         entries.sortedBy { it.date }.forEach { entry ->
-            entry.validate()
+            entry.validate(allowFutureDates = allowFutureDates)
             items.put(JSONObject().put("date", entry.date.toString()).put("flow", entry.flow.name)
                 .put("period_start", entry.periodStart).put("symptoms", JSONArray(entry.symptoms)).put("note", entry.note))
         }
@@ -49,7 +49,7 @@ object Records {
         return bytes
     }
 
-    fun decode(bytes: ByteArray): List<DayEntry> {
+    fun decode(bytes: ByteArray, allowFutureDates: Boolean = false): List<DayEntry> {
         require(bytes.size <= MAX_BYTES) { "This history file is too large." }
         try {
             val root = JSONObject(bytes.toString(Charsets.UTF_8))
@@ -60,7 +60,7 @@ object Records {
                 val item = array.getJSONObject(index)
                 val symptoms = item.getJSONArray("symptoms")
                 DayEntry(LocalDate.parse(item.getString("date")), Flow.valueOf(item.getString("flow")),
-                    item.getBoolean("period_start"), (0 until symptoms.length()).map { symptoms.getString(it) }, item.getString("note")).validate()
+                    item.getBoolean("period_start"), (0 until symptoms.length()).map { symptoms.getString(it) }, item.getString("note")).validate(allowFutureDates = allowFutureDates)
             }
             require(entries.map { it.date }.distinct().size == entries.size) { "The backup contains duplicate dates." }
             return entries.sortedBy { it.date }

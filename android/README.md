@@ -6,13 +6,25 @@ An offline Kotlin/Jetpack Compose app for phones and tablets, initially built fo
 
 - Today, Calendar, History, and Your data screens with the spring-driven navigation bubble and press feedback inspired by Sumi.
 - Daily bleeding/spotting, explicit period-start marking, optional symptoms and notes, editing, and confirmed deletion. Tap the calendar month to jump to an older date.
-- Cycle-day counting only from a period start you explicitly logged. No period-date or ovulation predictions, fictional entries, or inferred diagnoses.
+- Cycle-day counting only from a period start you explicitly logged. Next-period estimates become available after four completed cycles (five logged starts), using the median of the latest four to six intervals. No ovulation prediction or inferred diagnosis.
 - Encrypted local storage with atomic replacement. The app reports a successful save only after the write completes; an unreadable history is never silently replaced with an empty one.
 - Passphrase-protected portable backups through Android's document picker, validated restore previews, and one encrypted pre-restore copy for undoing a restore.
 - Explicitly confirmed readable CSV export, light/dark/system appearance, reduced motion, and screenshots blocked by default.
 - Adaptive tablet layout and a compact phone layout.
 
 There is no Tailscale/laptop sync, watch app, background backup, reminder system, or separate app lock yet. This is an early development build. Use the device screen lock, and keep a portable backup and its passphrase somewhere accessible without this device. Uninstalling or clearing app storage removes local records and the device key.
+
+## Pattern settings and developer mode
+
+In **Your data → Your pattern**, set usual period length (1–14 days) and cycle length (15–90 days). Defaults are five and 28 days; these are editable preferences, not a diagnosis. The calendar marks expected period days with ◇, separately from recorded bleeding. These markers stop at the preferred duration or an explicit no-bleeding/spotting entry; they never create records or appear as observed bleeding in exports. Pattern preferences remain device-local and are not included in v1 history backups.
+
+In personal mode, a new start within the preferred period duration of an existing start is blocked in the form and save layer, including backdated entries. Edit the original start to correct its date. Before the expected next cycle, a new start requires explicit early-period confirmation. Existing starts remain editable so old mistakes can be corrected. Existing histories and imports are not silently rewritten. Cycle phases cannot be confirmed from dates, so a new real period is never blocked until four inferred phases have elapsed.
+
+**Calendar → Browse logged months** opens any recorded month in the calendar grid. Arrows browse adjacent months, tapping the month opens a date picker, and **Today** returns to the current day.
+
+**Your data → Developer mode** switches to a separate encrypted test store. Use **Load six sample cycles** for seven starts, all bleeding levels and symptoms, or **Reset test history** for the empty state. Developer mode allows past and future dates (1900–9999) and bypasses duplicate/early period-start guards. Future entries persist and can be exported and restored in the sandbox; personal-mode import still rejects future records. Logging, deletion, CSV, encrypted export, restore and undo operate on that store while the visible test banner is present. Test exports are real files; the banner and sandbox copy explain their context. Exit returns to personal history. Developer mode starts off after a process restart; test records persist separately. Period/cycle preferences changed in the sandbox return to their personal values on exit. Appearance and screenshot settings remain global.
+
+The emoji gallery shows 🩸 🌱 🌼 🍃 and flow markers. Phase emojis are visual previews only, not inferred phases on the personal calendar. Next-period timing is an estimate for personal reference, not contraception. The implementation deliberately avoids inferring ovulation from calendar dates; see [NHS fertility-awareness guidance](https://www.nhs.uk/contraception/methods-of-contraception/natural-family-planning/).
 
 ## Build and install
 
@@ -21,7 +33,7 @@ Open this `android/` directory as a project in Android Studio. The project uses 
 From this directory:
 
 ```bash
-./build.sh --wireless 10.118.98.43:37931
+./build.sh --wireless 10.118.98.43:46031
 ```
 
 Wireless debugging must already be paired and authorised. The address/port can change; use the currently connected address from `adb devices`. Use `--serial SERIAL` for an already connected device, or `--build-only` to create an APK without installing it. The script uses `adb install -r` to preserve app data.
@@ -69,3 +81,7 @@ Storage device tests use separate synthetic files and keys, covering encrypted p
 First-build verification: five JVM tests and four Android instrumentation tests passed; the debug APK built and Android lint completed with no errors. Navigation was checked in phone and tablet-sized API 37 emulator layouts, with visual inspection of the captured screens. The physical Samsung tablet disconnected from wireless ADB before installation, so installation and testing on that device remain pending. Full document-provider export/restore and vendor-specific behaviour still need device verification.
 
 Before relying on any history, practice exporting and restoring a synthetic entry, keeping the backup and passphrase outside the tablet. Full phone loss, interrupted external-provider writes, and broad vendor backup behaviour need further testing beyond this first iteration.
+
+Update verification (2 December 2026): nine JVM tests passed; debug build and lint completed with no errors (seven existing warnings). A sandbox-only instrumentation test passed on the connected Samsung tablet, covering duplicate-start rejection, emoji/calendar navigation and restoration of unchanged personal history when leaving developer mode. Synthetic screenshots were inspected. Full document-picker recovery remains a manual check; the new test does not export or import personal records.
+
+Calendar/developer follow-up verification: ten JVM tests passed, lint reported zero errors, and the updated sandbox device test passed on the tablet. It opens a previous recorded month, logs a future start through the calendar, reloads it from encrypted storage, permits consecutive/early test starts, and confirms personal history remains unchanged on exit.

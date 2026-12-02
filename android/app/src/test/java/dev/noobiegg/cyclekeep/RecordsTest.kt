@@ -7,6 +7,13 @@ import java.time.LocalDate
 class RecordsTest {
     private val entry = DayEntry(LocalDate.of(2024, 2, 29), Flow.LIGHT, true, listOf("Cramps"), "A note, with \"quotes\"\nand a newline")
 
+    @Test fun futureSandboxRecordsRoundTripWithoutRelaxingPersonalValidation() {
+        val future = entry.copy(date = LocalDate.now().plusYears(2))
+        assertThrows(IllegalArgumentException::class.java) { Records.encode(listOf(future)) }
+        val encoded = Records.encode(listOf(future), allowFutureDates = true)
+        assertEquals(listOf(future), Records.decode(encoded, allowFutureDates = true))
+        assertThrows(IllegalArgumentException::class.java) { Records.decode(encoded) }
+    }
     @Test fun fullHistoryRoundTrips() {
         assertEquals(listOf(entry), Records.decode(Records.encode(listOf(entry))))
         assertTrue(Records.decode(Records.encode(emptyList())).isEmpty())

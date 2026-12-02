@@ -6,13 +6,13 @@ A private period tracker that keeps your history on your own devices, with a rec
 
 ## Android app
 
-The first version includes daily logging, explicit period-start dates, an emoji calendar, history, Sumi-inspired navigation, encrypted local storage, passphrase-protected backup/restore, and optional readable CSV export. It starts empty and makes no phase or ovulation predictions. There is no network permission, account, or automatic cloud backup; it does not yet implement Tailscale sync or a separate app lock.
+The first version includes daily logging, explicit period-start dates, an emoji calendar, history, Sumi-inspired navigation, encrypted local storage, passphrase-protected backup/restore, and optional readable CSV export. It starts empty, offers next-period estimates after four completed recorded cycles, and makes no phase or ovulation predictions. Pattern preferences and an isolated developer sandbox are available in Your data. There is no network permission, account, or automatic cloud backup; it does not yet implement Tailscale sync or a separate app lock.
 
 Build and install on the authorised wireless ADB device:
 
 ```bash
 cd android
-./build.sh --wireless 10.118.98.43:37931
+./build.sh --wireless 10.118.98.43:46031
 ```
 
 Use the current address from `adb devices` if the port changes. See the [Android README](android/README.md) for build requirements, storage and recovery details, limits, and checks. The [intended application README](README-intended.md) preserves the original vision and personal motivation.

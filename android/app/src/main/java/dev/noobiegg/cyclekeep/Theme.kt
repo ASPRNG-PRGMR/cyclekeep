@@ -12,6 +12,8 @@ fun CyclekeepTheme(choice: String, content: @Composable () -> Unit) {
     val dark = choice == "Dark" || (choice == "System" && isSystemInDarkTheme())
     val light = lightColorScheme(
         primary = Color(0xFF44634C), onPrimary = Color(0xFFFFFEFA),
+        secondary = Color(0xFF52654D), onSecondary = Color(0xFFFFFEFA),
+        secondaryContainer = Color(0xFFE3EADB), onSecondaryContainer = Color(0xFF293D2D),
         primaryContainer = Color(0xFFE3EADB), onPrimaryContainer = Color(0xFF293D2D),
         background = Color(0xFFF5F4EF), onBackground = Color(0xFF29352D),
         surface = Color(0xFFFFFEFA), onSurface = Color(0xFF29352D),
@@ -21,6 +23,8 @@ fun CyclekeepTheme(choice: String, content: @Composable () -> Unit) {
     )
     val night = darkColorScheme(
         primary = Color(0xFFBDD4AF), onPrimary = Color(0xFF233220),
+        secondary = Color(0xFFBDD4AF), onSecondary = Color(0xFF233220),
+        secondaryContainer = Color(0xFF354A35), onSecondaryContainer = Color(0xFFE2EBD7),
         primaryContainer = Color(0xFF354A35), onPrimaryContainer = Color(0xFFE2EBD7),
         background = Color(0xFF141D17), onBackground = Color(0xFFE9EBE1),
         surface = Color(0xFF1B261E), onSurface = Color(0xFFE9EBE1),

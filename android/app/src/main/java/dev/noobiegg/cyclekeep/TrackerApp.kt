@@ -93,7 +93,13 @@ fun TrackerApp(model: TrackerViewModel) {
                     }
                     Text("cyclekeep.", fontSize = 23.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 10.dp))
                     Spacer(Modifier.weight(1f))
-                    Text("ON THIS DEVICE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                    Text(if (model.developerMode) "TEST SANDBOX" else "ON THIS DEVICE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                }
+                if (model.developerMode) Surface(modifier = Modifier.padding(bottom = 16.dp), color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(12.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Developer mode · separate test history", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+                        TextButton(onClick = { model.chooseDeveloperMode(false) }, enabled = !model.busy) { Text("Exit") }
+                    }
                 }
                 if (model.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (model.loadError) {
@@ -104,7 +110,7 @@ fun TrackerApp(model: TrackerViewModel) {
                         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
                             when (tab) {
                                 0 -> TodayScreen(model.entries, model.busy, { editing = it }, { tab = 1 }, model.reduceMotion)
-                                1 -> CalendarScreen(model.entries, model.busy) { editing = it }
+                                1 -> CalendarScreen(model.entries, model.busy, model.periodDays, model.developerMode) { editing = it }
                                 2 -> HistoryScreen(model.entries, model.busy) { editing = it }
                                 3 -> DataScreen(model, { passwordMode = "export" }, { import.launch(arrayOf("*/*")) }, { csvConfirm = true }, { undoConfirm = true })
                             }
@@ -115,9 +121,9 @@ fun TrackerApp(model: TrackerViewModel) {
         }
     }
     editing?.let { date ->
-        EntryDialog(date, model.entries.find { it.date == date }, model.busy,
+        EntryDialog(date, model.entries.find { it.date == date }, model.busy, model.entries, model.periodDays, model.cycleDays, model.developerMode,
             onDismiss = { editing = null },
-            onSave = { model.save(it) { editing = null } },
+            onSave = { entry, confirmed -> model.save(entry, confirmed) { editing = null } },
             onDelete = { deleteTarget = it; editing = null })
     }
     deleteTarget?.let { target ->
@@ -191,7 +197,13 @@ private fun CycleCard(entries: List<DayEntry>, modifier: Modifier, compact: Bool
             }
             Text(lastStart?.let { "Last period started ${it.date.format(dayFormat)}" } ?: "No period start logged yet", textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium)
             HorizontalDivider(color = outline)
-            Text("Your records, without predictions.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val estimate = CyclePattern.nextStart(entries)
+            val completed = CyclePattern.intervals(entries).size
+            Text(estimate?.let { "Next period around ${it.format(dayFormat)} · estimate" }
+                ?: "$completed of 4 completed cycles · learning your pattern", textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (estimate != null) Text("Based on your last ${CyclePattern.intervals(entries).size} cycles. Timing can vary; this does not predict ovulation.",
+                textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -240,7 +252,7 @@ private fun TodayActions(entries: List<DayEntry>, today: LocalDate, busy: Boolea
 }
 
 @Composable
-private fun CalendarScreen(entries: List<DayEntry>, busy: Boolean, edit: (LocalDate) -> Unit) {
+private fun CalendarScreen(entries: List<DayEntry>, busy: Boolean, periodDays: Int, developerMode: Boolean, edit: (LocalDate) -> Unit) {
     val context = LocalContext.current
     val today = LocalDate.now()
     var monthText by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
@@ -248,7 +260,26 @@ private fun CalendarScreen(entries: List<DayEntry>, busy: Boolean, edit: (LocalD
     val month = YearMonth.parse(monthText)
     val selected = LocalDate.parse(selectedText)
     val entry = entries.find { it.date == selected }
-    PageTitle("Your calendar.", "A little more context")
+    var historyMenu by remember { mutableStateOf(false) }
+    val recordedMonths = entries.groupBy { YearMonth.from(it.date) }.toSortedMap(compareByDescending { it })
+    PageTitle("Your calendar.", "Every month, in view")
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) {
+            OutlinedButton(onClick = { historyMenu = true }, enabled = recordedMonths.isNotEmpty()) { Text("Browse logged months") }
+            DropdownMenu(expanded = historyMenu, onDismissRequest = { historyMenu = false }, modifier = Modifier.heightIn(max = 360.dp)) {
+                recordedMonths.forEach { (recordedMonth, days) ->
+                    DropdownMenuItem(text = { Text("${recordedMonth.format(DateTimeFormatter.ofPattern("MMMM yyyy"))} · ${days.size} days") }, onClick = {
+                        monthText = recordedMonth.toString()
+                        selectedText = days.minBy { it.date }.date.toString()
+                        historyMenu = false
+                    })
+                }
+            }
+        }
+        TextButton(modifier = Modifier.semantics { contentDescription = "Return calendar to today" }, onClick = { monthText = YearMonth.now().toString(); selectedText = today.toString() }) { Text("Today") }
+    }
+    Text(if (developerMode) "Tap the month to jump to any date. Past and future test days are editable; cycle-start restrictions are off."
+        else "Browse earlier months with the arrows, or tap the month to jump to a date.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -258,14 +289,14 @@ private fun CalendarScreen(entries: List<DayEntry>, busy: Boolean, edit: (LocalD
                         selectedText = date.toString()
                         monthText = YearMonth.from(date).toString()
                     }, selected.year, selected.monthValue - 1, selected.dayOfMonth).apply {
-                        datePicker.maxDate = System.currentTimeMillis()
+                        datePicker.maxDate = if (developerMode) LocalDate.of(9999, 12, 31).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli() else System.currentTimeMillis()
                         datePicker.minDate = LocalDate.of(1900, 1, 1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
                     }.show()
                 }, modifier = Modifier.weight(1f)) {
                     Text(month.format(DateTimeFormatter.ofPattern("MMMM yyyy")), style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Serif)
                 }
-                IconButton(onClick = { monthText = month.minusMonths(1).toString() }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous month") }
-                IconButton(onClick = { monthText = month.plusMonths(1).toString() }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next month") }
+                IconButton(onClick = { monthText = month.minusMonths(1).toString(); selectedText = month.minusMonths(1).atDay(1).toString() }, enabled = month > YearMonth.of(1900, 1)) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous month") }
+                IconButton(onClick = { monthText = month.plusMonths(1).toString(); selectedText = month.plusMonths(1).atDay(1).toString() }, enabled = month < YearMonth.of(9999, 12)) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next month") }
             }
             Row(Modifier.fillMaxWidth()) { listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun").forEach { Text(it, Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
             val offset = month.atDay(1).dayOfWeek.value - 1
@@ -278,26 +309,27 @@ private fun CalendarScreen(entries: List<DayEntry>, busy: Boolean, edit: (LocalD
                         else {
                             val date = month.atDay(day)
                             val record = entries.find { it.date == date }
+                            val expected = CyclePattern.expected(entries, date, periodDays)
                             Surface(onClick = { selectedText = date.toString() }, modifier = Modifier.weight(1f).heightIn(min = 62.dp)
-                                .semantics { contentDescription = "${date.format(fullDateFormat)}, ${record?.flow?.label ?: "not logged"}${if (record?.periodStart == true) ", period started" else ""}" },
+                                .semantics { contentDescription = "${date.format(fullDateFormat)}, ${record?.flow?.label ?: if (expected) "expected period day, not logged" else "not logged"}${if (record?.periodStart == true) ", period started" else ""}" },
                                 shape = RoundedCornerShape(12.dp),
                                 border = if (date == selected || date == today) androidx.compose.foundation.BorderStroke(if (date == selected) 2.dp else 1.dp, MaterialTheme.colorScheme.primary) else null,
                                 color = if (record?.flow?.isPeriod == true) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface) {
                                 Column(Modifier.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text(day.toString(), color = if (date > today) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
-                                    Text(record?.flow?.symbol ?: " ", fontSize = 13.sp)
+                                    Text(record?.flow?.symbol ?: if (expected) "◇" else " ", fontSize = 13.sp)
                                 }
                             }
                         }
                     }
                 }
             }
-            Text("🩸 Logged bleeding     · Spotting     ○ No bleeding", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("🩸 Bleeding   · Spotting   ○ No bleeding\n◇ Expected period · not logged", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
-    InfoCard(selected.format(fullDateFormat), entry?.let { "${it.flow.label}${if (it.periodStart) " · Period started" else ""}${if (it.symptoms.isEmpty()) "" else "\n${it.symptoms.joinToString(", ")}"}${if (it.note.isBlank()) "" else "\n${it.note}"}" } ?: "Nothing logged. An empty day does not mean no bleeding.")
-    Button(onClick = { edit(selected) }, enabled = !busy && selected <= today) { Text(if (entry == null) "Log this day" else "Edit this day") }
-    Text("Only your observations appear here. Phase and ovulation estimates are not part of this first version.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    InfoCard(selected.format(fullDateFormat), entry?.let { "${it.flow.label}${if (it.periodStart) " · Period started" else ""}${if (it.symptoms.isEmpty()) "" else "\n${it.symptoms.joinToString(", ")}"}${if (it.note.isBlank()) "" else "\n${it.note}"}" } ?: if (CyclePattern.expected(entries, selected, periodDays)) "Expected period day, based on your preferred duration. Log this day to confirm or correct it." else "Nothing logged. An empty day does not mean no bleeding.")
+    Button(onClick = { edit(selected) }, enabled = !busy && (developerMode || selected <= today)) { Text(if (entry == null) "Log this day" else "Edit this day") }
+    Text("Expected days stop at your preferred duration or a logged end of bleeding. They are never saved as observations.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable
@@ -338,7 +370,7 @@ private fun DataScreen(model: TrackerViewModel, backup: () -> Unit, restore: () 
             if (model.hasPrevious) TextButton(onClick = undo, enabled = !model.busy) { Text("Recover pre-restore history") }
         }
     }
-    InfoCard("Device sync is still to come.", "This version does not connect to a laptop, Tailscale, or a watch. Copy an encrypted export to your computer for now. Uninstalling this app removes the local history and its device key.")
+
     Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface) {
         Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text("Make it yours", style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Serif)
@@ -349,7 +381,40 @@ private fun DataScreen(model: TrackerViewModel, backup: () -> Unit, restore: () 
             SettingSwitch("Allow screenshots", "Off by default, including the recent-apps preview.", model.allowScreenshots, model::setScreenshots)
         }
     }
-    Text("Cyclekeep 0.1 · first Android iteration\nFor recording and personal reference, not diagnosis or contraception. No predictions are made.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface) {
+        Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Your pattern", style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Serif)
+            NumberPreference("Usual period length", model.periodDays, 1..14, model::choosePeriodDays)
+            NumberPreference("Usual cycle length", model.cycleDays, 15..90, model::chooseCycleDays)
+            Text("Period length marks expected days without filling in bleeding records. Cycle length helps catch accidental starts until four completed cycles are available.", style = MaterialTheme.typography.bodySmall)
+        }
+    }
+    Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface) {
+        Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            SettingSwitch("Developer mode", "Separate test history for logging, exports and restore. Exit to return to your own history.", model.developerMode) { model.chooseDeveloperMode(it) }
+            if (model.developerMode) {
+                Text("Log any past or future test day, including consecutive period starts. Backups and restore apply only to this sandbox.", style = MaterialTheme.typography.bodySmall)
+                Button(onClick = { model.loadSamples() }, enabled = !model.busy) { Text("Load six sample cycles") }
+                OutlinedButton(onClick = { model.loadSamples(true) }, enabled = !model.busy) { Text("Reset test history") }
+                Text("Emoji preview", fontWeight = FontWeight.SemiBold)
+                listOf("🩸 Menstruation", "🌱 Follicular", "🌼 Ovulation", "🍃 Luteal", "· Spotting", "○ No bleeding").forEach {
+                    Text(it, fontSize = 20.sp)
+                }
+                Text("Phase symbols are a visual preview, not calculated phases. Try all flow levels, symptoms, themes, calendar edits and backup recovery here.", style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+    Text("Cyclekeep · private, on this device\nFor personal reference, not diagnosis or contraception. Laptop and watch sync are still planned.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+private fun NumberPreference(title: String, value: Int, range: IntRange, change: (Int) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, Modifier.weight(1f))
+        IconButton(onClick = { change(value - 1) }, enabled = value > range.first) { Text("−", modifier = Modifier.semantics { contentDescription = "Decrease $title" }, fontSize = 24.sp) }
+        Text("$value d", style = MaterialTheme.typography.labelLarge)
+        IconButton(onClick = { change(value + 1) }, enabled = value < range.last) { Icon(Icons.Default.Add, "Increase $title") }
+    }
 }
 
 @Composable
@@ -409,7 +474,10 @@ private fun Modifier.pressScale(interaction: MutableInteractionSource, reduce: B
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun EntryDialog(initialDate: LocalDate, existing: DayEntry?, busy: Boolean, onDismiss: () -> Unit, onSave: (DayEntry) -> Unit, onDelete: (DayEntry) -> Unit) {
+private fun EntryDialog(initialDate: LocalDate, existing: DayEntry?, busy: Boolean, entries: List<DayEntry>, periodDays: Int, cycleDays: Int, developerMode: Boolean, onDismiss: () -> Unit, onSave: (DayEntry, Boolean) -> Unit, onDelete: (DayEntry) -> Unit) {
+    val conflict = if (developerMode) null else CyclePattern.conflict(entries, initialDate, periodDays)
+    val early = !developerMode && existing?.periodStart != true && CyclePattern.early(entries, initialDate, cycleDays)
+    var earlyConfirmed by remember { mutableStateOf(false) }
     var flow by remember { mutableStateOf(existing?.flow ?: Flow.NONE) }
     var started by remember { mutableStateOf(existing?.periodStart ?: false) }
     var symptoms by remember { mutableStateOf(existing?.symptoms ?: emptyList()) }
@@ -423,7 +491,12 @@ private fun EntryDialog(initialDate: LocalDate, existing: DayEntry?, busy: Boole
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Flow.entries.forEach { option -> FilterChip(selected = flow == option, onClick = { flow = option; if (!option.isPeriod) started = false }, label = { Text(option.label) }) }
                 }
-                if (flow.isPeriod) SettingSwitch("Period started this day", "Mark the first bleeding day of this period.", started, { started = it })
+                if (flow.isPeriod) {
+                    if (conflict == null || existing?.periodStart == true) {
+                        SettingSwitch("Period started this day", "Only the first bleeding day starts a new cycle.", started, { started = it; earlyConfirmed = false })
+                        if (started && early) SettingSwitch("A new period started early", "This is before the expected end of your current cycle. Confirm a genuinely new period, not another bleeding day.", earlyConfirmed, { earlyConfirmed = it })
+                    } else Text("Period already started ${conflict.format(dayFormat)}. Log bleeding here, or edit that original start to correct its date.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                }
                 Text("Anything to note? Optional", style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     symptomOptions.forEach { symptom -> FilterChip(selected = symptom in symptoms, onClick = { symptoms = if (symptom in symptoms) symptoms - symptom else symptoms + symptom }, label = { Text(symptom) }) }
@@ -433,7 +506,7 @@ private fun EntryDialog(initialDate: LocalDate, existing: DayEntry?, busy: Boole
                 Text("Saved on this device. Use Your data to keep an exported backup.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },
-        confirmButton = { Button(onClick = { onSave(DayEntry(initialDate, flow, started, symptoms, note.trim())) }, enabled = !busy) { Text("Save entry") } },
+        confirmButton = { Button(onClick = { onSave(DayEntry(initialDate, flow, started, symptoms, note.trim()), earlyConfirmed) }, enabled = !busy && (!started || !early || earlyConfirmed)) { Text("Save entry") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
 }
 

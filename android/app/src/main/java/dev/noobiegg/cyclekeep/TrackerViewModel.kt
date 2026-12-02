@@ -13,7 +13,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class TrackerViewModel(application: Application) : AndroidViewModel(application) {
-    private val store = LocalStore(application)
+    private var store = LocalStore(application)
     private val prefs = application.getSharedPreferences("appearance", 0)
     var entries by mutableStateOf<List<DayEntry>>(emptyList()); private set
     var busy by mutableStateOf(true); private set
@@ -28,6 +28,39 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     private var output: ByteArray? = null
     var outputKind by mutableStateOf<String?>(null); private set
 
+    var developerMode by mutableStateOf(false); private set
+    var periodDays by mutableStateOf(prefs.getInt("periodDays", 5)); private set
+    var cycleDays by mutableStateOf(prefs.getInt("cycleDays", 28)); private set
+    private var realPeriodDays = periodDays
+    private var realCycleDays = cycleDays
+    fun choosePeriodDays(value: Int) {
+        periodDays = value.coerceIn(1, 14)
+        if (!developerMode) prefs.edit { putInt("periodDays", periodDays) }
+    }
+    fun chooseCycleDays(value: Int) {
+        cycleDays = value.coerceIn(15, 90)
+        if (!developerMode) prefs.edit { putInt("cycleDays", cycleDays) }
+    }
+    fun chooseDeveloperMode(value: Boolean) {
+        if (busy || value == developerMode || output != null) return
+        if (value) { realPeriodDays = periodDays; realCycleDays = cycleDays }
+        else { periodDays = realPeriodDays; cycleDays = realCycleDays }
+        developerMode = value
+        preview = null
+        exportLabel = if (value) null else prefs.getString("lastExport", null)
+        entries = emptyList()
+        store = LocalStore(getApplication(), if (value) "developer-history" else "history", allowFutureDates = value)
+        reload()
+    }
+    fun loadSamples(empty: Boolean = false) {
+        if (!developerMode || busy || loadError) return
+        work {
+            val next = if (empty) emptyList() else CyclePattern.samples()
+            withContext(Dispatchers.IO) { store.save(next) }
+            entries = next
+            message = "Test history updated. Personal history is unchanged."
+        }
+    }
     init { reload() }
     fun consumeMessage() { message = null }
     fun dismissPreview() { preview = null }
@@ -53,10 +86,14 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             message = "Couldn’t unlock local history. It has not been replaced. Keep app storage intact and retry."
         }
     }
-    fun save(entry: DayEntry, onSaved: () -> Unit = {}) {
+    fun save(entry: DayEntry, earlyConfirmed: Boolean = false, onSaved: () -> Unit = {}) {
         if (busy || loadError) return
         work {
-            entry.validate()
+            entry.validate(allowFutureDates = developerMode)
+            if (!developerMode && entry.periodStart && entries.find { it.date == entry.date }?.periodStart != true) {
+                require(CyclePattern.conflict(entries, entry.date, periodDays) == null) { "This period already has a start. Edit its original start to correct it." }
+                require(!CyclePattern.early(entries, entry.date, cycleDays) || earlyConfirmed) { "Confirm that a new period started early." }
+            }
             val next = (entries.filter { it.date != entry.date } + entry).sortedBy { it.date }
             withContext(Dispatchers.IO) { store.save(next) }
             entries = next
@@ -79,7 +116,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             try {
                 output = withContext(Dispatchers.Default) {
                     if (kind == "csv") Records.csv(entries) else {
-                        val plain = Records.encode(entries)
+                        val plain = Records.encode(entries, allowFutureDates = developerMode)
                         try { BackupCrypto.encrypt(plain, password) } finally { plain.fill(0) }
                     }
                 }
@@ -99,7 +136,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                         ?: throw IllegalStateException("Destination unavailable")
                 }
                 exportLabel = java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm"))
-                prefs.edit { putString("lastExport", exportLabel) }
+                if (!developerMode) prefs.edit { putString("lastExport", exportLabel) }
                 message = "Export saved to your chosen location. Keep a copy outside this device."
             } finally { bytes.fill(0) }
         }
@@ -112,7 +149,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                     val bytes = getApplication<Application>().contentResolver.openInputStream(uri)?.use { it.readLimited(BackupCrypto.MAX_FILE_BYTES + 1) }
                         ?: throw IllegalArgumentException("Couldn’t open that backup.")
                     val plain = BackupCrypto.decrypt(bytes, password)
-                    try { Records.decode(plain) } finally { plain.fill(0) }
+                    try { Records.decode(plain, allowFutureDates = developerMode) } finally { plain.fill(0) }
                 }
             } finally { password.fill('\u0000') }
         }

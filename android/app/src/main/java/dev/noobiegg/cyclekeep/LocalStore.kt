@@ -12,7 +12,7 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /** App-private, encrypted, atomic storage. Missing keys/corruption fail closed. */
-class LocalStore(context: Context, private val name: String = "history") {
+class LocalStore(context: Context, private val name: String = "history", private val allowFutureDates: Boolean = false) {
     private companion object { val storageLock = Any() }
     private val file = AtomicFile(File(context.noBackupFilesDir, "$name.enc"))
     private val previous = AtomicFile(File(context.noBackupFilesDir, "$name.before-restore.enc"))
@@ -38,11 +38,11 @@ class LocalStore(context: Context, private val name: String = "history") {
         cipher.init(Cipher.DECRYPT_MODE, key(false), GCMParameterSpec(128, bytes.copyOfRange(0, 12)))
         cipher.updateAAD(aad)
         val plain = cipher.doFinal(bytes.copyOfRange(12, bytes.size))
-        return try { Records.decode(plain) } finally { plain.fill(0) }
+        return try { Records.decode(plain, allowFutureDates) } finally { plain.fill(0) }
     }
 
     private fun write(target: AtomicFile, entries: List<DayEntry>) {
-        val plain = Records.encode(entries)
+        val plain = Records.encode(entries, allowFutureDates)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         val bytes = try {
             cipher.init(Cipher.ENCRYPT_MODE, key(true))
