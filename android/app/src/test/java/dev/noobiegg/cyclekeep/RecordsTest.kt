@@ -14,6 +14,17 @@ class RecordsTest {
         assertEquals(listOf(future), Records.decode(encoded, allowFutureDates = true))
         assertThrows(IllegalArgumentException::class.java) { Records.decode(encoded) }
     }
+    @Test fun phasesRoundTripAndLegacyRecordsRemainReadable() {
+        CyclePhase.entries.forEach { phase ->
+            val record = entry.copy(phase = phase)
+            assertEquals(listOf(record), Records.decode(Records.encode(listOf(record))))
+            assertTrue(Records.csv(listOf(record)).toString(Charsets.UTF_8).contains(phase.name))
+        }
+        val legacy = org.json.JSONObject(Records.encode(listOf(entry)).toString(Charsets.UTF_8))
+        legacy.put("version", 1)
+        legacy.getJSONArray("records").getJSONObject(0).remove("phase")
+        assertEquals(listOf(entry), Records.decode(legacy.toString().toByteArray()))
+    }
     @Test fun fullHistoryRoundTrips() {
         assertEquals(listOf(entry), Records.decode(Records.encode(listOf(entry))))
         assertTrue(Records.decode(Records.encode(emptyList())).isEmpty())

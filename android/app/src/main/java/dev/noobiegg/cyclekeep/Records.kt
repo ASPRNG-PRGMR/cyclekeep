@@ -11,6 +11,12 @@ enum class Flow(val label: String, val symbol: String) {
     val isPeriod: Boolean get() = this in listOf(LIGHT, MEDIUM, HEAVY)
 }
 
+enum class CyclePhase(val label: String, val symbol: String) {
+    MENSTRUATION("Menstruation", "🩸"), FOLLICULAR("Follicular", "🌱"),
+    OVULATION("Ovulation", "🌼"), LUTEAL("Luteal", "🍃");
+    val display: String get() = "$symbol $label"
+}
+
 val symptomOptions = listOf("Cramps", "Headache", "Low energy", "Bloating", "Tender breasts", "Backache")
 
 data class DayEntry(
@@ -19,6 +25,7 @@ data class DayEntry(
     val periodStart: Boolean = false,
     val symptoms: List<String> = emptyList(),
     val note: String = "",
+    val phase: CyclePhase? = null,
 ) {
     fun validate(today: LocalDate = LocalDate.now(), allowFutureDates: Boolean = false): DayEntry {
         require((allowFutureDates || !date.isAfter(today)) && date.year in 1900..9999) { "Choose a supported date (1900–9999); future dates require developer mode." }
@@ -42,9 +49,9 @@ object Records {
         entries.sortedBy { it.date }.forEach { entry ->
             entry.validate(allowFutureDates = allowFutureDates)
             items.put(JSONObject().put("date", entry.date.toString()).put("flow", entry.flow.name)
-                .put("period_start", entry.periodStart).put("symptoms", JSONArray(entry.symptoms)).put("note", entry.note))
+                .put("period_start", entry.periodStart).put("symptoms", JSONArray(entry.symptoms)).put("note", entry.note).put("phase", entry.phase?.name ?: JSONObject.NULL))
         }
-        val bytes = JSONObject().put("format", "cyclekeep").put("version", 1).put("records", items).toString(2).toByteArray(Charsets.UTF_8)
+        val bytes = JSONObject().put("format", "cyclekeep").put("version", 2).put("records", items).toString(2).toByteArray(Charsets.UTF_8)
         require(bytes.size <= MAX_BYTES) { "History exceeds this version's 8 MB limit. Existing data has not changed." }
         return bytes
     }
@@ -53,19 +60,19 @@ object Records {
         require(bytes.size <= MAX_BYTES) { "This history file is too large." }
         try {
             val root = JSONObject(bytes.toString(Charsets.UTF_8))
-            require(root.getString("format") == "cyclekeep" && root.getInt("version") == 1) { "Unsupported backup version." }
+            require(root.getString("format") == "cyclekeep" && root.getInt("version") in 1..2) { "Unsupported backup version." }
             val array = root.getJSONArray("records")
             require(array.length() <= MAX_ENTRIES) { "Too many entries in this backup." }
             val entries = (0 until array.length()).map { index ->
                 val item = array.getJSONObject(index)
                 val symptoms = item.getJSONArray("symptoms")
                 DayEntry(LocalDate.parse(item.getString("date")), Flow.valueOf(item.getString("flow")),
-                    item.getBoolean("period_start"), (0 until symptoms.length()).map { symptoms.getString(it) }, item.getString("note")).validate(allowFutureDates = allowFutureDates)
+                    item.getBoolean("period_start"), (0 until symptoms.length()).map { symptoms.getString(it) }, item.getString("note"), if (item.isNull("phase")) null else CyclePhase.valueOf(item.getString("phase"))).validate(allowFutureDates = allowFutureDates)
             }
             require(entries.map { it.date }.distinct().size == entries.size) { "The backup contains duplicate dates." }
             return entries.sortedBy { it.date }
         } catch (error: Exception) {
-            throw IllegalArgumentException("This is not a valid Cyclekeep v1 history. Existing entries have not changed.", error)
+            throw IllegalArgumentException("This is not a valid Cyclekeep history. Existing entries have not changed.", error)
         }
     }
 
@@ -78,8 +85,8 @@ object Records {
             val safe = if (raw.trimStart().firstOrNull() in listOf('=', '+', '-', '@') || raw.firstOrNull() in listOf('\t', '\r', '\n')) "'$raw" else raw
             return "\"${safe.replace("\"", "\"\"")}\""
         }
-        return (listOf(listOf("date", "flow", "period_start", "symptoms", "note")) +
-            entries.sortedBy { it.date }.map { listOf(it.date.toString(), it.flow.name, it.periodStart.toString(), it.symptoms.joinToString("; "), it.note) })
+        return (listOf(listOf("date", "flow", "period_start", "symptoms", "note", "phase")) +
+            entries.sortedBy { it.date }.map { listOf(it.date.toString(), it.flow.name, it.periodStart.toString(), it.symptoms.joinToString("; "), it.note, it.phase?.name ?: "") })
             .joinToString("\r\n", postfix = "\r\n") { row -> row.joinToString(",") { cell(it) } }.toByteArray(Charsets.UTF_8)
     }
 }

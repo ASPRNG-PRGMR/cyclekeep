@@ -33,7 +33,7 @@ object CyclePattern {
             val date = start.plusDays(day.toLong())
             if (date > today) null else DayEntry(date,
                 listOf(Flow.MEDIUM, Flow.HEAVY, Flow.LIGHT, Flow.LIGHT, Flow.SPOTTING, Flow.NONE)[day],
-                day == 0, if (day == 0) symptomOptions else emptyList(), "Developer sample")
+                day == 0, if (day == 0) symptomOptions else emptyList(), "Developer sample", if (day < 4) CyclePhase.MENSTRUATION else null)
         }
     }.sortedBy { it.date }
 }
