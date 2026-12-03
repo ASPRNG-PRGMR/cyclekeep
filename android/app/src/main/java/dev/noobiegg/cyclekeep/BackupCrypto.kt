@@ -14,7 +14,10 @@ object BackupCrypto {
     private const val ITERATIONS = 600_000
 
     private fun key(password: CharArray, salt: ByteArray): SecretKeySpec {
-        val spec = PBEKeySpec(password, salt, ITERATIONS, 256)
+        // Android's PBKDF2 provider rejects zero-length input. For HMAC-SHA256,
+        // an empty key and one zero byte have identical block padding, so this
+        // preserves standard PBKDF2(empty password) compatibility across providers.
+        val spec = PBEKeySpec(if (password.isEmpty()) charArrayOf('\u0000') else password, salt, ITERATIONS, 256)
         return try {
             val bytes = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
             try { SecretKeySpec(bytes, "AES") } finally { bytes.fill(0) }
@@ -22,7 +25,6 @@ object BackupCrypto {
     }
 
     fun encrypt(plain: ByteArray, password: CharArray): ByteArray {
-        require(password.size >= 12) { "Use a backup passphrase of at least 12 characters." }
         require(plain.size <= Records.MAX_BYTES) { "History is too large to export." }
         val salt = ByteArray(16).also(SecureRandom()::nextBytes)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")

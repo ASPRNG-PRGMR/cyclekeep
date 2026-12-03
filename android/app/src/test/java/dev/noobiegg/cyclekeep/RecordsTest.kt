@@ -45,6 +45,24 @@ class RecordsTest {
         val csv = Records.csv(listOf(entry.copy(note = " =SUM(1,2)\n\"quoted\""))).toString(Charsets.UTF_8)
         assertTrue(csv.contains("\"' =SUM(1,2)\n\"\"quoted\"\"\""))
     }
+    @Test fun backupsAcceptEmptyAndSingleCharacterPassphrases() {
+        val plain = Records.encode(listOf(entry))
+        listOf("", "x").forEach { passphrase ->
+            val backup = BackupCrypto.encrypt(plain, passphrase.toCharArray())
+            assertArrayEquals(plain, BackupCrypto.decrypt(backup, passphrase.toCharArray()))
+            assertThrows(IllegalArgumentException::class.java) { BackupCrypto.decrypt(backup, "incorrect".toCharArray()) }
+        }
+    }
+    @Test fun passwordlessBackupMatchesStandardEmptyPasswordDerivation() {
+        val plain = Records.encode(listOf(entry))
+        val backup = BackupCrypto.encrypt(plain, charArrayOf())
+        val spec = javax.crypto.spec.PBEKeySpec(charArrayOf(), backup.copyOfRange(4, 20), 600_000, 256)
+        val key = javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+        val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(javax.crypto.Cipher.DECRYPT_MODE, javax.crypto.spec.SecretKeySpec(key, "AES"), javax.crypto.spec.GCMParameterSpec(128, backup.copyOfRange(20, 32)))
+        cipher.updateAAD(backup.copyOfRange(0, 4))
+        assertArrayEquals(plain, cipher.doFinal(backup.copyOfRange(32, backup.size)))
+    }
     @Test fun encryptedBackupIsPortableAuthenticatedAndRandomised() {
         val plain = Records.encode(listOf(entry))
         val pass = "test-only-long-passphrase".toCharArray()

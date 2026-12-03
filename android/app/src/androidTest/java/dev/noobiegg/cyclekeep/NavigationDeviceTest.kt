@@ -50,7 +50,7 @@ class NavigationDeviceTest {
             screenshot("data")
             compose.onNodeWithText("Export encrypted backup").performClick()
             compose.onNodeWithText("Protect your backup").assertIsDisplayed()
-            compose.onNodeWithText("Choose backup location").assertIsNotEnabled()
+            compose.onNodeWithText("Choose backup location").assertIsEnabled()
             compose.onNodeWithText("Cancel").performClick()
         } finally {
             compose.runOnUiThread { model.setScreenshots(false) }

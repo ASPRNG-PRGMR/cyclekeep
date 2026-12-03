@@ -308,7 +308,7 @@ private fun DataScreen(model: TrackerViewModel, backup: () -> Unit, restore: () 
     Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface) {
         Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text("Keep a second copy", style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Serif)
-            Text("An encrypted backup can be restored on another device with its passphrase. Keep both somewhere you can access if you lose this device.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Restore your backup on another device. Password protection is optional; keep the passphrase if you choose one.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Button(onClick = backup, enabled = !model.busy, modifier = Modifier.fillMaxWidth()) { Text("Export encrypted backup") }
             OutlinedButton(onClick = restore, enabled = !model.busy, modifier = Modifier.fillMaxWidth()) { Text("Restore encrypted backup") }
             TextButton(onClick = csv, enabled = !model.busy) { Text("Export readable CSV") }
@@ -485,17 +485,17 @@ private fun EntryDialog(initialDate: LocalDate, existing: DayEntry?, busy: Boole
 }
 
 @Composable
-private fun PasswordDialog(exporting: Boolean, onDismiss: () -> Unit, confirm: (CharArray) -> Unit) {
+internal fun PasswordDialog(exporting: Boolean, onDismiss: () -> Unit, confirm: (CharArray) -> Unit) {
     var password by remember { mutableStateOf("") }
     var repeat by remember { mutableStateOf("") }
     AlertDialog(onDismissRequest = onDismiss, title = { Text(if (exporting) "Protect your backup" else "Unlock your backup", fontFamily = FontFamily.Serif) },
         text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text(if (exporting) "Choose a passphrase of at least 12 characters. Keep it outside this device. There is no password reset or developer recovery key." else "Enter the passphrase used for this backup. You’ll review its dates and entry count before anything is replaced.")
-            OutlinedTextField(password, onValueChange = { password = it }, label = { Text("Backup passphrase") }, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false), singleLine = true)
+            Text(if (exporting) "Use any passphrase, or leave both fields empty to export without a password. A backup without a password can be opened by anyone who has it." else "Enter the backup passphrase, or leave it empty for a backup made without a password. You’ll review the entries before restoring.")
+            OutlinedTextField(password, onValueChange = { password = it }, label = { Text("Backup passphrase (optional)") }, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false), singleLine = true)
             if (exporting) OutlinedTextField(repeat, onValueChange = { repeat = it }, label = { Text("Repeat passphrase") }, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false), singleLine = true)
             if (exporting && repeat.isNotEmpty() && password != repeat) Text("The passphrases do not match.", color = MaterialTheme.colorScheme.error)
         } },
-        confirmButton = { Button(onClick = { val chars = password.toCharArray(); password = ""; repeat = ""; confirm(chars) }, enabled = if (exporting) password.length >= 12 && password == repeat else password.isNotEmpty()) { Text(if (exporting) "Choose backup location" else "Preview backup") } },
+        confirmButton = { Button(onClick = { val chars = password.toCharArray(); password = ""; repeat = ""; confirm(chars) }, enabled = if (exporting) password == repeat else true) { Text(if (exporting) "Choose backup location" else "Preview backup") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
 }
 
