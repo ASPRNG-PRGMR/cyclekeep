@@ -30,19 +30,19 @@ class LocalStore(context: Context, private val name: String = "history", private
         }.generateKey()
     }
 
-    private fun read(source: AtomicFile): List<DayEntry> {
-        if (!exists(source)) return emptyList()
+    private fun read(source: AtomicFile): HistorySnapshot {
+        if (!exists(source)) return HistorySnapshot()
         val bytes = source.openRead().use { it.readLimited(Records.MAX_BYTES + 30) }
         check(bytes.size in 29..(Records.MAX_BYTES + 28)) { "Local history is incomplete or too large." }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, key(false), GCMParameterSpec(128, bytes.copyOfRange(0, 12)))
         cipher.updateAAD(aad)
         val plain = cipher.doFinal(bytes.copyOfRange(12, bytes.size))
-        return try { Records.decode(plain, allowFutureDates) } finally { plain.fill(0) }
+        return try { Records.decodeSnapshot(plain, allowFutureDates) } finally { plain.fill(0) }
     }
 
-    private fun write(target: AtomicFile, entries: List<DayEntry>) {
-        val plain = Records.encode(entries, allowFutureDates)
+    private fun write(target: AtomicFile, snapshot: HistorySnapshot) {
+        val plain = Records.encode(snapshot.entries, allowFutureDates, snapshot.care)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         val bytes = try {
             cipher.init(Cipher.ENCRYPT_MODE, key(true))
@@ -54,19 +54,23 @@ class LocalStore(context: Context, private val name: String = "history", private
         catch (error: Exception) { target.failWrite(stream); throw error }
     }
 
-    fun load(): List<DayEntry> = synchronized(storageLock) { read(file) }
-    fun save(entries: List<DayEntry>) = synchronized(storageLock) { write(file, entries) }
-    fun restore(entries: List<DayEntry>) = synchronized(storageLock) {
-        // A readable old history is retained before replacement; failure aborts the restore.
-        write(previous, load())
-        write(file, entries)
+    fun loadSnapshot(): HistorySnapshot = synchronized(storageLock) { read(file) }
+    fun saveSnapshot(snapshot: HistorySnapshot) = synchronized(storageLock) { write(file, snapshot) }
+    fun load(): List<DayEntry> = loadSnapshot().entries
+    fun save(entries: List<DayEntry>) = synchronized(storageLock) { write(file, read(file).copy(entries = entries)) }
+    fun restore(entries: List<DayEntry>) = restoreSnapshot(HistorySnapshot(entries))
+    fun restoreSnapshot(snapshot: HistorySnapshot) = synchronized(storageLock) {
+        // Preserve the entire old snapshot before replacement, including care plans.
+        write(previous, read(file))
+        write(file, snapshot)
     }
-    fun undoRestore(): List<DayEntry> = synchronized(storageLock) {
+    fun undoRestore(): List<DayEntry> = undoRestoreSnapshot().entries
+    fun undoRestoreSnapshot(): HistorySnapshot = synchronized(storageLock) {
         check(exists(previous)) { "No pre-restore copy is available." }
-        val records = read(previous)
-        write(file, records)
+        val snapshot = read(previous)
+        write(file, snapshot)
         previous.delete()
-        records
+        snapshot
     }
     private fun exists(target: AtomicFile): Boolean = target.baseFile.exists() || File(target.baseFile.path + ".bak").exists()
     fun hasPrevious(): Boolean = synchronized(storageLock) { exists(previous) }

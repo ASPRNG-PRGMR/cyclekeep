@@ -36,6 +36,29 @@ class StorageDeviceTest {
         }
     }
 
+    @Test fun fullSnapshotPreservesCareDuringDailyEditsAndRestoreUndo() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val name = "test-care-${UUID.randomUUID()}"
+        val store = LocalStore(context, name)
+        val care = CareData.samples()
+        val record = DayEntry(LocalDate.now(), Flow.NONE, pain = 6, painDuration = PainDuration.HOURS)
+        try {
+            store.saveSnapshot(HistorySnapshot(listOf(record), care))
+            store.save(listOf(record.copy(note = "Edited day")))
+            assertEquals(care, LocalStore(context, name).loadSnapshot().care)
+            val before = store.loadSnapshot()
+            store.restoreSnapshot(HistorySnapshot())
+            assertEquals(HistorySnapshot(), store.loadSnapshot())
+            assertEquals(before, store.undoRestoreSnapshot())
+            val bytes = Records.encode(before.entries, care = before.care)
+            store.restoreSnapshot(Records.decodeSnapshot(BackupCrypto.decrypt(BackupCrypto.encrypt(bytes, charArrayOf()), charArrayOf())))
+            assertEquals(before, store.loadSnapshot())
+        } finally {
+            context.noBackupFilesDir.listFiles()?.filter { it.name.startsWith(name) }?.forEach { it.delete() }
+            java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null); deleteEntry("cyclekeep.$name.v1") }
+        }
+    }
+
     @Test fun portableBackupDoesNotDependOnTheOriginalDeviceKey() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val name = "test-restore-${UUID.randomUUID()}"
