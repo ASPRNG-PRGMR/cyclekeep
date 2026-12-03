@@ -162,7 +162,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             entries = next
             preview = null
             hasPrevious = true
-            message = "History restored. Your pre-restore copy is available in Your data."
+            message = "History restored. Your pre-restore copy is available in Settings."
         }
     }
     fun undoRestore() {

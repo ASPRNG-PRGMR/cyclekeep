@@ -20,22 +20,19 @@ class RecordFlowDeviceTest {
         val store = LocalStore(context)
         assumeTrue("Use an empty test installation", store.load().isEmpty())
         try {
-            compose.onNodeWithText("How are you today?").performScrollTo().performClick()
             compose.onNodeWithText("Medium", useUnmergedTree = true).performClick()
             compose.onNodeWithContentDescription("Period started this day").performClick()
             compose.onNodeWithText("A small note (optional)").performScrollTo().performTextInput("SYNTHETIC UI CHECK")
-            compose.onNodeWithText("Save entry").performClick()
+            compose.onNodeWithText("Save today").performScrollTo().performClick()
             compose.waitUntil(5000) { store.load().size == 1 }
             assertTrue(store.load().single().periodStart)
             assertEquals("SYNTHETIC UI CHECK", store.load().single().note)
             compose.activityRule.scenario.recreate()
-            compose.onNodeWithText("Today, noted.").performScrollTo().performClick()
             compose.onNodeWithText("Light", useUnmergedTree = true).performClick()
-            compose.onNodeWithText("Save entry").performClick()
+            compose.onNodeWithText("Save today").performScrollTo().performClick()
             compose.waitUntil(5000) { store.load().single().flow == Flow.LIGHT }
-            compose.onNodeWithText("Today, noted.").performScrollTo().performClick()
             compose.onNodeWithText("Delete entry").performScrollTo().performClick()
-            compose.onNodeWithText("Delete entry").performClick()
+            compose.onNode(hasText("Delete entry") and hasAnyAncestor(isDialog())).performClick()
             compose.waitUntil(5000) { store.load().isEmpty() }
         } finally {
             compose.waitForIdle()

@@ -6,7 +6,7 @@ A private period tracker that keeps your history on your own devices, with a rec
 
 ## Android app
 
-The first version includes daily logging, explicit period-start dates, an emoji calendar, history, Sumi-inspired navigation, encrypted local storage, passphrase-protected backup/restore, and optional readable CSV export. It starts empty, offers next-period estimates after four completed recorded cycles, and makes no phase or ovulation predictions. Pattern preferences and an isolated developer sandbox are available in Your data. There is no network permission, account, or automatic cloud backup; it does not yet implement Tailscale sync or a separate app lock.
+The first version includes daily logging, explicit period-start dates, an emoji calendar, history, Sumi-inspired navigation, encrypted local storage, passphrase-protected backup/restore, and optional readable CSV export. It starts empty, offers next-period estimates after four completed recorded cycles, and makes no phase or ovulation predictions. Pattern preferences and an isolated developer sandbox are available in Settings. There is no network permission, account, or automatic cloud backup; it does not yet implement Tailscale sync or a separate app lock.
 
 Build and install on the authorised wireless ADB device:
 
@@ -35,7 +35,7 @@ Python 3.10 or newer is sufficient. The server uses only the standard library, s
 ### What you can try now
 
 - Switch between phone, laptop, and round Galaxy Watch 4 previews.
-- Navigate Today, Calendar, History, and Your data; browse months and edit or delete sample entries.
+- Navigate Today, Calendar, History, and Settings; browse months and edit or delete sample entries.
 - Record sample flow, spotting, symptoms, and a note. The phone and laptop previews maintain separate in-memory copies.
 - Turn **Laptop available** off, log a day, and try **Simulate sync now**. Turn it back on and sync to see a demo snapshot appear.
 - Edit the same date on both previews to try explicit conflict resolution. Ordinary edits on different dates merge in the simulation.

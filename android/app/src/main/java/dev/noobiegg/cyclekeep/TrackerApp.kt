@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -86,8 +87,8 @@ fun TrackerApp(model: TrackerViewModel) {
         bottomBar = { BubbleNavigation(tab, model.reduceMotion) { tab = it } },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
-            Column(Modifier.widthIn(max = 1120.dp).fillMaxWidth().padding(horizontal = 24.dp)) {
-                Row(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.widthIn(max = 960.dp).fillMaxWidth().padding(horizontal = 24.dp)) {
+                Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Surface(color = MaterialTheme.colorScheme.primary, shape = RoundedCornerShape(12.dp)) {
                         Icon(Icons.Default.FavoriteBorder, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.padding(10.dp).size(20.dp))
                     }
@@ -109,7 +110,7 @@ fun TrackerApp(model: TrackerViewModel) {
                     key(tab) {
                         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
                             when (tab) {
-                                0 -> TodayScreen(model.entries, model.busy, { editing = it }, { tab = 1 }, model.reduceMotion)
+                                0 -> TodayScreen(model, { editing = it }, { tab = 1 }, { deleteTarget = it })
                                 1 -> CalendarScreen(model.entries, model.busy, model.periodDays, model.developerMode, model.reduceMotion) { editing = it }
                                 2 -> HistoryScreen(model.entries, model.busy) { editing = it }
                                 3 -> DataScreen(model, { passwordMode = "export" }, { import.launch(arrayOf("*/*")) }, { csvConfirm = true }, { undoConfirm = true })
@@ -150,112 +151,137 @@ fun TrackerApp(model: TrackerViewModel) {
 private fun PageTitle(title: String, eyebrow: String, subtitle: String? = null) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(eyebrow.uppercase(), style = MaterialTheme.typography.labelSmall, letterSpacing = 1.2.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(title, fontFamily = FontFamily.Serif, fontSize = 32.sp, lineHeight = 38.sp)
+        Text(title, fontFamily = FontFamily.Serif, fontSize = 28.sp, lineHeight = 34.sp)
         subtitle?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }
 
 @Composable
-private fun TodayScreen(entries: List<DayEntry>, busy: Boolean, edit: (LocalDate) -> Unit, calendar: () -> Unit, reduceMotion: Boolean) {
+private fun TodayScreen(model: TrackerViewModel, edit: (LocalDate) -> Unit, calendar: () -> Unit, delete: (DayEntry) -> Unit) {
     val today = LocalDate.now()
-    PageTitle("A moment for you.", today.format(fullDateFormat))
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val wide = maxWidth >= 700.dp
-        if (wide) Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-            CycleCard(entries, Modifier.weight(1f))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(20.dp)) { TodayActions(entries, today, busy, edit, calendar, reduceMotion) }
-        } else Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            CycleCard(entries, Modifier.fillMaxWidth(), compact = true)
-            TodayActions(entries, today, busy, edit, calendar, reduceMotion)
+    val existing = model.entries.find { it.date == today }
+    PageTitle("Today, at your pace.", today.format(fullDateFormat))
+    val editor: @Composable () -> Unit = {
+        key(today, existing, model.developerMode) {
+            EntryDialog(today, existing, model.busy, model.entries, model.periodDays, model.cycleDays, model.developerMode,
+                onDismiss = {}, onSave = { entry, confirmed -> model.save(entry, confirmed) }, onDelete = delete, inline = true)
         }
     }
-    if (entries.isEmpty()) InfoCard("A fresh start, on your terms.", "Log today or add dates you remember. Nothing is filled in for you, and no account is needed.")
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if (maxWidth >= 700.dp) Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                CycleCard(model.entries.filter { it.date <= today }, Modifier.fillMaxWidth(), compact = true)
+                TodayActions(model.entries, today, model.busy, edit, calendar, model.developerMode)
+            }
+            Column(Modifier.weight(1f)) { editor() }
+        } else Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            editor()
+            CycleCard(model.entries.filter { it.date <= today }, Modifier.fillMaxWidth(), compact = true)
+            TodayActions(model.entries, today, model.busy, edit, calendar, model.developerMode)
+        }
+    }
 }
 
 @Composable
 private fun CycleCard(entries: List<DayEntry>, modifier: Modifier, compact: Boolean = false) {
     val cycleDay = Records.cycleDay(entries)
-    val lastStart = entries.lastOrNull { it.periodStart }
+    val lastStart = entries.filter { it.periodStart }.maxByOrNull { it.date }
     val primary = MaterialTheme.colorScheme.primary
     val outline = MaterialTheme.colorScheme.outlineVariant
-    Surface(modifier, shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
-        Column(Modifier.padding(if (compact) 20.dp else 28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 16.dp)) {
-            Text("YOUR CYCLE, AT A GLANCE", style = MaterialTheme.typography.labelSmall, letterSpacing = 1.4.sp, color = MaterialTheme.colorScheme.primary)
-            Box(Modifier.size(if (compact) 160.dp else 210.dp), contentAlignment = Alignment.Center) {
+    val fontScale = LocalDensity.current.fontScale
+    Surface(modifier, shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text("Cycle overview", style = MaterialTheme.typography.titleMedium)
+            Box(Modifier.size(176.dp), contentAlignment = Alignment.Center) {
                 Canvas(Modifier.fillMaxSize()) {
                     val inset = 10.dp.toPx()
                     val diameter = size.width - inset * 2
-                    drawCircle(outline, diameter / 2, style = Stroke(5.dp.toPx()))
-                    // Decorative accent, deliberately not a predicted progress percentage.
-                    drawArc(primary, 235f, 50f, false, Offset(inset, inset), Size(diameter, diameter), style = Stroke(5.dp.toPx(), cap = StrokeCap.Round))
+                    drawCircle(outline, diameter / 2, style = Stroke(4.dp.toPx()))
+                    drawArc(primary, 235f, 50f, false, Offset(inset, inset), Size(diameter, diameter), style = Stroke(4.dp.toPx(), cap = StrokeCap.Round))
                 }
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(if (cycleDay != null) "Cycle day" else "Your own", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(cycleDay?.toString() ?: "rhythm", fontFamily = FontFamily.Serif, fontSize = if (cycleDay == null) 30.sp else 52.sp)
-                    Text(if (cycleDay != null) "from your logged start" else "begins with a note", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                // Keep the decorative counter within the ring even at large system font sizes.
+                Text(cycleDay?.toString() ?: "—", modifier = Modifier.widthIn(max = 132.dp), textAlign = TextAlign.Center,
+                    fontSize = ((if ((cycleDay ?: 0) > 999) 36f else 52f) / fontScale).sp,
+                    fontWeight = FontWeight.Medium, maxLines = 1)
             }
-            Text(lastStart?.let { "Last period started ${it.date.format(dayFormat)}" } ?: "No period start logged yet", textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium)
+            Text(if (cycleDay == null) "No period start logged" else "Day $cycleDay · from your logged start", textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             HorizontalDivider(color = outline)
-            val estimate = CyclePattern.nextStart(entries)
-            val completed = CyclePattern.intervals(entries).size
-            Text(estimate?.let { "Next period around ${it.format(dayFormat)} · estimate" }
-                ?: "$completed of 4 completed cycles · learning your pattern", textAlign = TextAlign.Center,
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (estimate != null) Text("Based on your last ${CyclePattern.intervals(entries).size} cycles. Timing can vary; this does not predict ovulation.",
-                textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("LAST PERIOD START", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(lastStart?.date?.format(dayFormat) ?: "Add a start in your check-in", style = MaterialTheme.typography.titleMedium)
+                val estimate = CyclePattern.nextStart(entries)
+                Text(if (estimate == null) "BUILDING YOUR PATTERN" else "NEXT PERIOD · ESTIMATE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(estimate?.format(dayFormat) ?: "${CyclePattern.intervals(entries).size} of 4 completed cycles", style = MaterialTheme.typography.titleMedium)
+                Text(if (estimate == null) "Estimates appear after four recorded cycles." else "Timing may vary. This does not predict ovulation.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 }
 
 @Composable
-private fun TodayActions(entries: List<DayEntry>, today: LocalDate, busy: Boolean, edit: (LocalDate) -> Unit, calendar: () -> Unit, reduceMotion: Boolean) {
-    val entry = entries.find { it.date == today }
-    val interaction = remember { MutableInteractionSource() }
-    Surface(onClick = { edit(today) }, enabled = !busy, interactionSource = interaction,
-        modifier = Modifier.fillMaxWidth().pressScale(interaction, reduceMotion), shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surface, border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
-        Row(Modifier.padding(22.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Icon(if (entry == null) Icons.Default.Add else Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text(if (entry == null) "How are you today?" else "Today, noted.", fontWeight = FontWeight.SemiBold)
-                Text(entry?.let { "${it.flow.label} · tap to edit" } ?: "A quick check-in, just for you.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
-        }
-    }
+private fun TodayActions(entries: List<DayEntry>, today: LocalDate, busy: Boolean, edit: (LocalDate) -> Unit, calendar: () -> Unit, developerMode: Boolean) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
         Text("This week", fontWeight = FontWeight.SemiBold)
-        TextButton(onClick = calendar) { Text("Open calendar") }
+        TextButton(onClick = calendar) { Text("View cycles") }
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         val monday = today.minusDays((today.dayOfWeek.value - 1).toLong())
         repeat(7) { index ->
             val date = monday.plusDays(index.toLong())
             val entry = entries.find { it.date == date }
-            Surface(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).clickable(enabled = !busy && date <= today) { edit(date) }
+            Surface(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).clickable(enabled = !busy && (developerMode || date <= today)) { edit(date) }
                 .semantics { contentDescription = "${date.format(fullDateFormat)}, ${entry?.flow?.label ?: "not logged"}" },
                 color = if (date == today) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
                 shape = RoundedCornerShape(16.dp)) {
                 Column(Modifier.padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(date.dayOfWeek.name.take(1), style = MaterialTheme.typography.labelSmall)
                     Text(date.dayOfMonth.toString(), fontWeight = FontWeight.Medium)
-                    Text(entry?.flow?.symbol ?: " ", fontSize = 12.sp)
+                    Text(entry?.phase?.symbol ?: entry?.flow?.symbol ?: " ", fontSize = 14.sp)
                 }
             }
         }
     }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Default.Lock, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text("  Saved here. Only exported when you choose.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val recent = entries.filter { it.date <= today }.sortedByDescending { it.date }.take(3)
+    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface) {
+        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Recent check-ins", style = MaterialTheme.typography.titleMedium)
+            if (recent.isEmpty()) Text("Your saved days will appear here. Start with today’s check-in.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            recent.forEachIndexed { index, entry ->
+                if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Row(Modifier.fillMaxWidth().clickable(enabled = !busy) { edit(entry.date) }.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(entry.phase?.symbol ?: entry.flow.symbol, fontSize = 22.sp)
+                    Column(Modifier.weight(1f)) {
+                        Text(entry.date.format(dayFormat), style = MaterialTheme.typography.labelLarge)
+                        Text(entry.phase?.label ?: entry.flow.label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Edit ${entry.date.format(dayFormat)}")
+                }
+            }
+        }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun HistoryScreen(entries: List<DayEntry>, busy: Boolean, edit: (LocalDate) -> Unit) {
     PageTitle("A history that stays.", "Your notes, over time", "${entries.size} logged days · ${entries.count { it.periodStart }} period starts")
-    if (entries.isEmpty()) InfoCard("Your history starts here.", "Add a day from Today or Calendar. You can include past dates you remember.")
-    entries.sortedByDescending { it.date }.groupBy { YearMonth.from(it.date) }.forEach { (month, days) ->
+    var query by rememberSaveable { mutableStateOf("") }
+    var flowName by rememberSaveable { mutableStateOf<String?>(null) }
+    var phaseName by rememberSaveable { mutableStateOf<String?>(null) }
+    var startsOnly by rememberSaveable { mutableStateOf(false) }
+    val filtered = entries.filter { matchesHistory(it, query, flowName?.let(Flow::valueOf), phaseName?.let(CyclePhase::valueOf), startsOnly) }
+    OutlinedTextField(query, onValueChange = { query = it }, label = { Text("Search notes or symptoms") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        HistoryFilterMenu(flowName?.let { Flow.valueOf(it).label } ?: "All flow", listOf("All flow" to null) + Flow.entries.map { it.label to it.name }) { flowName = it }
+        HistoryFilterMenu(phaseName?.let { CyclePhase.valueOf(it).display } ?: "All phases", listOf("All phases" to null) + CyclePhase.entries.map { it.display to it.name }) { phaseName = it }
+        FilterChip(selected = startsOnly, onClick = { startsOnly = !startsOnly }, label = { Text("Period starts") })
+        if (query.isNotBlank() || flowName != null || phaseName != null || startsOnly) TextButton(onClick = { query = ""; flowName = null; phaseName = null; startsOnly = false }) { Text("Clear filters") }
+    }
+    Text("${filtered.size} of ${entries.size} days", style = MaterialTheme.typography.labelMedium)
+    if (filtered.isEmpty() && entries.isNotEmpty()) InfoCard("No matching days", "Try another filter or clear filters to see all entries.")
+    if (entries.isEmpty()) InfoCard("Your history starts here.", "Add a day from Today or Cycles. You can include past dates you remember.")
+    filtered.sortedByDescending { it.date }.groupBy { YearMonth.from(it.date) }.forEach { (month, days) ->
         Text(month.format(DateTimeFormatter.ofPattern("MMMM yyyy")), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
         days.forEach { entry ->
             Surface(onClick = { edit(entry.date) }, enabled = !busy, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface) {
@@ -277,7 +303,7 @@ private fun HistoryScreen(entries: List<DayEntry>, busy: Boolean, edit: (LocalDa
 
 @Composable
 private fun DataScreen(model: TrackerViewModel, backup: () -> Unit, restore: () -> Unit, csv: () -> Unit, undo: () -> Unit) {
-    PageTitle("Yours to keep.", "Your data, your choice")
+    PageTitle("Settings", "Make Cyclekeep yours")
     InfoCard("${model.entries.size} entries on this device", "Stored locally with a device-held encryption key. No account, analytics, or network access. A separate app lock is not included yet; use your device screen lock.")
     Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface) {
         Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -360,8 +386,8 @@ private fun InfoCard(title: String, body: String) {
 
 @Composable
 private fun BubbleNavigation(selected: Int, reduceMotion: Boolean, select: (Int) -> Unit) {
-    val labels = listOf("Today", "Calendar", "History", "Your data")
-    val icons = listOf(Icons.Default.Home, Icons.Default.DateRange, Icons.AutoMirrored.Filled.List, Icons.Default.Lock)
+    val labels = listOf("Today", "Cycles", "History", "Settings")
+    val icons = listOf(Icons.Default.Home, Icons.Default.DateRange, Icons.AutoMirrored.Filled.List, Icons.Default.Settings)
     Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
         Box(Modifier.fillMaxWidth().navigationBarsPadding(), contentAlignment = Alignment.Center) {
             BoxWithConstraints(Modifier.widthIn(max = 660.dp).fillMaxWidth().height(78.dp)) {
@@ -375,7 +401,11 @@ private fun BubbleNavigation(selected: Int, reduceMotion: Boolean, select: (Int)
                         val scale by animateFloatAsState(if (selected == index) 1.12f else 1f, if (reduceMotion) snap() else spring(dampingRatio = Spring.DampingRatioMediumBouncy), label = "nav icon")
                         val tint by animateColorAsState(if (selected == index) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, if (reduceMotion) snap() else tween(200), label = "nav tint")
                         Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(14.dp)).clickable(interactionSource = interaction, indication = null) { select(index) }.pressScale(interaction, reduceMotion).padding(top = 15.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(11.dp)) {
-                            Icon(icons[index], contentDescription = null, tint = tint, modifier = Modifier.size(22.dp).scale(scale))
+                            if (index == 2) Canvas(Modifier.size(22.dp).scale(scale)) {
+                                drawCircle(tint, size.minDimension * 0.42f, style = Stroke(2.dp.toPx()))
+                                drawLine(tint, center, Offset(center.x, size.height * 0.24f), 2.dp.toPx(), StrokeCap.Round)
+                                drawLine(tint, center, Offset(size.width * 0.70f, size.height * 0.60f), 2.dp.toPx(), StrokeCap.Round)
+                            } else Icon(icons[index], contentDescription = null, tint = tint, modifier = Modifier.size(22.dp).scale(scale))
                             Text(label, color = tint, style = MaterialTheme.typography.labelSmall)
                         }
                     }
@@ -394,7 +424,7 @@ private fun Modifier.pressScale(interaction: MutableInteractionSource, reduce: B
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun EntryDialog(initialDate: LocalDate, existing: DayEntry?, busy: Boolean, entries: List<DayEntry>, periodDays: Int, cycleDays: Int, developerMode: Boolean, onDismiss: () -> Unit, onSave: (DayEntry, Boolean) -> Unit, onDelete: (DayEntry) -> Unit) {
+private fun EntryDialog(initialDate: LocalDate, existing: DayEntry?, busy: Boolean, entries: List<DayEntry>, periodDays: Int, cycleDays: Int, developerMode: Boolean, onDismiss: () -> Unit, onSave: (DayEntry, Boolean) -> Unit, onDelete: (DayEntry) -> Unit, inline: Boolean = false) {
     val conflict = if (developerMode) null else CyclePattern.conflict(entries, initialDate, periodDays)
     val early = !developerMode && existing?.periodStart != true && CyclePattern.early(entries, initialDate, cycleDays)
     var earlyConfirmed by remember { mutableStateOf(false) }
@@ -403,10 +433,8 @@ private fun EntryDialog(initialDate: LocalDate, existing: DayEntry?, busy: Boole
     var started by remember { mutableStateOf(existing?.periodStart ?: false) }
     var symptoms by remember { mutableStateOf(existing?.symptoms ?: emptyList()) }
     var note by remember { mutableStateOf(existing?.note ?: "") }
-    // The date is fixed while editing so an accidental date change cannot duplicate or overwrite another record.
-    AlertDialog(onDismissRequest = onDismiss, title = { Text(if (existing == null) "Log your day" else "Revisit your day", fontFamily = FontFamily.Serif) },
-        text = {
-            Column(Modifier.heightIn(max = 570.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    val form: @Composable () -> Unit = {
+            Column(if (inline) Modifier else Modifier.heightIn(max = 570.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text(initialDate.format(fullDateFormat), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
                 Text("Bleeding", style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -432,11 +460,22 @@ private fun EntryDialog(initialDate: LocalDate, existing: DayEntry?, busy: Boole
                 }
                 OutlinedTextField(note, onValueChange = { if (it.length <= 500) note = it }, label = { Text("A small note (optional)") }, minLines = 2, maxLines = 4, modifier = Modifier.fillMaxWidth(), supportingText = { Text("${note.length}/500") })
                 if (existing != null) TextButton(onClick = { onDelete(existing) }, enabled = !busy) { Text("Delete entry", color = MaterialTheme.colorScheme.error) }
-                Text("Saved on this device. Use Your data to keep an exported backup.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Saved on this device. Use Settings to keep an exported backup.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-        },
-        confirmButton = { Button(onClick = { onSave(DayEntry(initialDate, flow, started, symptoms, note.trim(), phase), earlyConfirmed) }, enabled = !busy && (!started || !early || earlyConfirmed)) { Text("Save entry") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
+        }
+    val saveButton: @Composable () -> Unit = {
+        Button(onClick = { onSave(DayEntry(initialDate, flow, started, symptoms, note.trim(), phase), earlyConfirmed) }, enabled = !busy && (!started || !early || earlyConfirmed)) {
+            Text(if (inline) "Save today" else "Save entry")
+        }
+    }
+    if (inline) Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface) {
+        Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            Text(if (existing == null) "How are you today?" else "Your daily check-in", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            form()
+            saveButton()
+        }
+    } else AlertDialog(onDismissRequest = onDismiss, title = { Text(if (existing == null) "Log your day" else "Revisit your day", fontFamily = FontFamily.Serif) },
+        text = form, confirmButton = saveButton, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
 }
 
 @Composable
@@ -459,4 +498,15 @@ private fun ConfirmDialog(title: String, message: String, action: String, dismis
     AlertDialog(onDismissRequest = { if (enabled) dismiss() }, title = { Text(title, fontFamily = FontFamily.Serif) }, text = { Text(message) },
         confirmButton = { Button(onClick = confirm, enabled = enabled) { Text(action) } },
         dismissButton = { TextButton(onClick = dismiss, enabled = enabled) { Text("Cancel") } })
+}
+
+@Composable
+private fun HistoryFilterMenu(label: String, options: List<Pair<String, String?>>, select: (String?) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        OutlinedButton(onClick = { expanded = true }) { Text("$label ▾") }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            options.forEach { (text, value) -> DropdownMenuItem(text = { Text(text) }, onClick = { select(value); expanded = false }) }
+        }
+    }
 }
