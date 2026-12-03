@@ -6,6 +6,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.luminance
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 
 class MainActivity : ComponentActivity() {
@@ -20,7 +24,14 @@ class MainActivity : ComponentActivity() {
                 if (model.allowScreenshots) window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
                 else window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
             }
-            CyclekeepTheme(model.theme) { TrackerApp(model) }
+            CyclekeepTheme(model.theme) {
+                val lightBar = MaterialTheme.colorScheme.surfaceContainer.luminance() > 0.5f
+                SideEffect {
+                    window.isNavigationBarContrastEnforced = false
+                    WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightNavigationBars = lightBar
+                }
+                TrackerApp(model)
+            }
         }
     }
 }
