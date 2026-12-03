@@ -1,6 +1,10 @@
 package dev.noobiegg.cyclekeep
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.Typography
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -32,5 +36,13 @@ fun CyclekeepTheme(choice: String, content: @Composable () -> Unit) {
         surfaceContainerHigh = Color(0xFF324332), onSurfaceVariant = Color(0xFFB8C5B2),
         outlineVariant = Color(0xFF45523F), error = Color(0xFFF1B3A9),
     )
-    MaterialTheme(colorScheme = if (dark) night else light, content = content)
+    val typography = Typography(
+        bodyLarge = TextStyle(fontSize = 18.sp, lineHeight = 26.sp),
+        bodyMedium = TextStyle(fontSize = 16.sp, lineHeight = 24.sp),
+        bodySmall = TextStyle(fontSize = 14.sp, lineHeight = 20.sp),
+        labelLarge = TextStyle(fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium),
+        labelMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium),
+        labelSmall = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium),
+    )
+    MaterialTheme(colorScheme = if (dark) night else light, typography = typography, content = content)
 }

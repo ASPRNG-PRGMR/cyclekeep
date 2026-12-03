@@ -14,6 +14,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -38,6 +39,7 @@ private fun monthIndex(month: YearMonth) = (month.year - 1900) * 12 + month.mont
 @Composable
 internal fun CalendarScreen(entries: List<DayEntry>, busy: Boolean, periodDays: Int, developerMode: Boolean,
                             reduceMotion: Boolean, edit: (LocalDate) -> Unit) {
+    val cellHeight = (60 * LocalDensity.current.fontScale.coerceAtLeast(1f)).dp
     val today = LocalDate.now()
     val pager = rememberPagerState(initialPage = monthIndex(YearMonth.from(today)), pageCount = { monthCount })
     val scope = rememberCoroutineScope()
@@ -62,11 +64,11 @@ internal fun CalendarScreen(entries: List<DayEntry>, busy: Boolean, periodDays: 
         modifier = Modifier.fillMaxWidth().combinedClickable(onClick = {}, onDoubleClick = { returnToday() })
             .semantics { contentDescription = "Selected date. Double tap to return to today" })
     Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.padding(horizontal = 8.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) {
                     TextButton(onClick = { jumpYear = month.year.toString(); menu = true }, modifier = Modifier.testTag("month-picker")) {
-                        Text("${month.format(monthFormat)} ▾", fontFamily = FontFamily.Serif, fontSize = 23.sp)
+                        Text("${month.format(monthFormat)} ▾", fontFamily = FontFamily.Serif, fontSize = 20.sp)
                     }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, modifier = Modifier.heightIn(max = 420.dp)) {
                         Row(Modifier.width(280.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -88,28 +90,28 @@ internal fun CalendarScreen(entries: List<DayEntry>, busy: Boolean, periodDays: 
                 IconButton(onClick = { navigate(month.plusMonths(1)) }, enabled = pager.currentPage < monthCount - 1,
                     modifier = Modifier.semantics { contentDescription = "Next month" }) { Text("↓", fontSize = 24.sp) }
             }
-            Text("Swipe up for next month, down for previous. Double-tap a day or the date above for today.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Swipe to change month. Double-tap a day for today.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(Modifier.fillMaxWidth()) {
                 listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun").forEach {
-                    Text(it, Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall)
+                    Text(it.take(1), Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall)
                 }
             }
-            VerticalPager(state = pager, modifier = Modifier.fillMaxWidth().height(384.dp).testTag("month-pager"),
+            VerticalPager(state = pager, modifier = Modifier.fillMaxWidth().height(cellHeight * 6 + 40.dp).testTag("month-pager"),
                 key = { it }) { index ->
                 val pageMonth = firstMonth.plusMonths(index.toLong())
                 val offset = pageMonth.atDay(1).dayOfWeek.value - 1
                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     repeat(6) { row ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                             repeat(7) { column ->
                                 val day = row * 7 + column - offset + 1
-                                if (day !in 1..pageMonth.lengthOfMonth()) Spacer(Modifier.weight(1f).height(56.dp))
+                                if (day !in 1..pageMonth.lengthOfMonth()) Spacer(Modifier.weight(1f).height(cellHeight))
                                 else {
                                     val date = pageMonth.atDay(day)
                                     val record = entries.find { it.date == date }
                                     val expected = CyclePattern.expected(entries, date, periodDays)
                                     val description = "${date.format(calendarDateFormat)}, ${record?.flow?.label ?: if (expected) "expected period, not logged" else "not logged"}${record?.phase?.let { ", ${it.label}, self-reported" } ?: ""}"
-                                    Surface(modifier = Modifier.weight(1f).height(56.dp).clip(RoundedCornerShape(12.dp))
+                                    Surface(modifier = Modifier.weight(1f).height(cellHeight).clip(RoundedCornerShape(12.dp))
                                         .combinedClickable(onClick = { selectedText = date.toString() }, onDoubleClick = { returnToday() })
                                         .semantics { contentDescription = description }, shape = RoundedCornerShape(12.dp),
                                         border = if (date == selected || date == today) BorderStroke(if (date == selected) 2.dp else 1.dp, MaterialTheme.colorScheme.primary) else null,
