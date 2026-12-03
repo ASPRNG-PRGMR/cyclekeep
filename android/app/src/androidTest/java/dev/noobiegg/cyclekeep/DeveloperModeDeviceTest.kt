@@ -40,8 +40,9 @@ class DeveloperModeDeviceTest {
             compose.runOnUiThread { model.save(DayEntry(LocalDate.now(), Flow.LIGHT, true)) }
             ready(model)
             assertTrue(model.entries.any { it.date == LocalDate.now() && it.periodStart })
-            compose.onNodeWithText("TEST SANDBOX").assertIsDisplayed()
+            compose.onNodeWithText("TEST").assertIsDisplayed()
             screenshot("developer-today")
+            compose.onNodeWithText("Phase, symptoms & note").performScrollTo().performClick()
             compose.onNodeWithText("A small note (optional)").performScrollTo().performTextReplacement("INLINE SANDBOX CHECK")
             compose.onNodeWithText("Save today").performScrollTo().performClick()
             ready(model)

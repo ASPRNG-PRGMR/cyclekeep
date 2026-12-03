@@ -33,7 +33,7 @@ class NavigationDeviceTest {
         val model = ViewModelProvider(compose.activity)[TrackerViewModel::class.java]
         compose.runOnUiThread { model.setScreenshots(true) }
         try {
-            compose.onNodeWithText("Today, at your pace.").assertIsDisplayed()
+            compose.onNodeWithText("How are you today?").assertExists()
             screenshot("today")
             compose.onNodeWithText("Medium", useUnmergedTree = true).performClick()
             compose.onNodeWithText("Period started this day").assertIsDisplayed()

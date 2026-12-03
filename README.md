@@ -107,12 +107,14 @@ No ads, analytics SDKs, sale of data, or compulsory symptom questionnaires. No p
 
 ## Device direction
 
+Phones and watches are the primary daily-use targets. The laptop is a private backup and recovery destination, not the main tracking interface. Phone readability and simple daily logging take priority over tablet or desktop layouts.
+
 Android phones and tablets now have the first native iteration. Laptop sync, the watch companion, and iPhone support remain planned; the browser prototype still simulates those device interactions.
 
 | Device | Planned experience |
 | --- | --- |
 | Android phone / tablet | Offline recording, calendar, encrypted export, and restore implemented in the first iteration. Private sync remains planned. |
-| Laptop | Private local web interface, sync service, and backup storage. First validate on Linux, then package and test for Windows and macOS. |
+| Laptop | Private backup, sync and recovery service. First validate on Linux, then package and test for Windows and macOS. |
 | Galaxy Watch 4 | Native Wear OS companion for quick entries, a minimal daily view, and a visible pending-sync state. |
 | iPhone | Later milestone. Validate local storage, background restrictions, and recovery separately before claiming support. |
 
