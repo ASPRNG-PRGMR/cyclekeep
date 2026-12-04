@@ -259,7 +259,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                 if (latest?.version != availableUpdate?.version) { readyUpdateApk = null; updateBackupVerified = false }
                 availableUpdate = latest
                 prefs.edit { putString("cachedUpdate", response.takeIf { latest != null }) }
-                if (manual) message = availableUpdate?.let { "Cyclekeep v${it.version} is available." } ?: "You have the latest published release."
+                if (manual && latest == null) message = "You have the latest published release."
             } catch (error: Exception) {
                 if (manual) message = "Couldn’t check GitHub for updates. Check your connection and try again."
             } finally { updateChecking = false }

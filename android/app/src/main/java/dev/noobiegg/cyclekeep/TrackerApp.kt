@@ -73,6 +73,7 @@ fun TrackerApp(model: TrackerViewModel) {
     var csvConfirm by remember { mutableStateOf(false) }
     var undoConfirm by remember { mutableStateOf(false) }
     var dismissedUpdateVersion by rememberSaveable { mutableStateOf<String?>(null) }
+    val showingSettings = tab == 3 && !careOpen && !model.loadError
     val snackbar = remember { SnackbarHostState() }
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { model.writeExport(it) }
     val csv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { model.writeExport(it) }
@@ -88,6 +89,9 @@ fun TrackerApp(model: TrackerViewModel) {
     }
     LaunchedEffect(model.message) {
         model.message?.let { snackbar.showSnackbar(it); model.consumeMessage() }
+    }
+    LaunchedEffect(showingSettings, model.availableUpdate?.version) {
+        if (showingSettings) model.availableUpdate?.let { dismissedUpdateVersion = it.version }
     }
     BackHandler(enabled = (tab != 0 || careOpen) && editing == null) { if (careOpen) careOpen = false else tab = 0 }
     Scaffold(
@@ -175,7 +179,7 @@ fun TrackerApp(model: TrackerViewModel) {
     }
     if (csvConfirm) ConfirmDialog("Export a readable CSV?", "Anyone with this file can read your dates, pain, symptoms, and notes. CSV contains daily logs only, not pill plans or appointments. Use an encrypted backup to restore your history.", "Export CSV", { csvConfirm = false }, { model.prepareExport("csv"); csvConfirm = false })
     if (undoConfirm) ConfirmDialog("Recover pre-restore history?", "This replaces all daily entries and care plans currently on this device, including changes made since the last restore, with the copy kept before that restore.", "Recover previous history", { undoConfirm = false }, { model.undoRestore(); undoConfirm = false })
-    model.availableUpdate?.takeIf { it.version != dismissedUpdateVersion && !model.developerMode && !model.loadError &&
+    model.availableUpdate?.takeIf { it.version != dismissedUpdateVersion && !showingSettings && !model.developerMode && !model.loadError &&
         passwordMode == null && model.preview == null && !csvConfirm && !undoConfirm && editing == null && deleteTarget == null }?.let { update ->
         ConfirmDialog("Cyclekeep v${update.version} is available", "Open Settings to export and verify a portable backup before downloading the signed update. Android will ask before installing it.", "Review update",
             { dismissedUpdateVersion = update.version }, { dismissedUpdateVersion = update.version; tab = 3; careOpen = false })
@@ -347,6 +351,7 @@ private fun HistoryScreen(entries: List<DayEntry>, busy: Boolean, edit: (LocalDa
 private fun DataScreen(model: TrackerViewModel, backup: () -> Unit, restore: () -> Unit, csv: () -> Unit, undo: () -> Unit, care: () -> Unit,
                        updateBackup: () -> Unit, installUpdate: () -> Unit) {
     PageTitle("Settings", "Make Cyclekeep yours")
+    AppUpdateCard(model, updateBackup, installUpdate)
     InfoCard("${model.entries.size} entries on this device", "Stored locally with a device-held encryption key. No account or analytics. Update checks contact GitHub; no history is sent. A separate app lock is not included yet; use your device screen lock.")
     Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface) {
         Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -359,32 +364,6 @@ private fun DataScreen(model: TrackerViewModel, backup: () -> Unit, restore: () 
             if (model.hasPrevious) TextButton(onClick = undo, enabled = !model.busy) { Text("Recover pre-restore history") }
         }
     }
-    Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface) {
-        Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("App updates", style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Serif)
-            Text("Cyclekeep checks published GitHub releases when you open the app, at most once a day. It downloads only after you choose to update. No health data is uploaded.", style = MaterialTheme.typography.bodyMedium)
-            OutlinedButton(onClick = { model.checkForUpdates(manual = true) }, enabled = !model.updateChecking) {
-                Text(if (model.updateChecking) "Checking…" else "Check for updates")
-            }
-            model.availableUpdate?.let { update ->
-                Text("Cyclekeep v${update.version} is available", style = MaterialTheme.typography.titleMedium)
-                if (model.developerMode) Text("Exit developer mode before preparing a backup of your personal history.", style = MaterialTheme.typography.bodySmall)
-                else {
-                    Text("Export a portable backup outside this app. Cyclekeep reads the saved file back before enabling the download. Keep the backup and its passphrase in case you ever need to reinstall and restore.", style = MaterialTheme.typography.bodySmall)
-                    Button(onClick = updateBackup, enabled = !model.busy && !model.updateDownloading) { Text("Export backup for update") }
-                    if (model.updateBackupVerified) Text("Backup read back successfully for this history.", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                    Button(onClick = model::downloadUpdate, enabled = model.updateBackupVerified && !model.busy && !model.updateDownloading && !model.updateChecking) {
-                        Text(if (model.updateDownloading) "Downloading…" else "Download signed update")
-                    }
-                    if (model.readyUpdateApk != null && model.updateBackupVerified) {
-                        Button(onClick = installUpdate, enabled = !model.busy && !model.updateChecking) { Text("Install verified APK") }
-                        Text("Android may ask you to allow installs from Cyclekeep. Return here and tap Install again after granting it. An in-place update keeps app data; uninstalling removes local history.", style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-            }
-        }
-    }
-
     Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface) {
         Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text("Make it yours", style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Serif)
@@ -420,6 +399,46 @@ private fun DataScreen(model: TrackerViewModel, backup: () -> Unit, restore: () 
     }
     OutlinedButton(onClick = care, modifier = Modifier.fillMaxWidth()) { Text("Care & plans") }
     Text("Cyclekeep · private, on this device\nFor personal reference, not diagnosis or contraception. Keep a backup file outside your phone. A watch companion is planned.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+private fun AppUpdateCard(model: TrackerViewModel, exportBackup: () -> Unit, installUpdate: () -> Unit) {
+    val update = model.availableUpdate
+    val readyToInstall = model.updateBackupVerified && model.readyUpdateApk?.isFile == true
+    val label = when {
+        model.updateChecking -> "Checking…"
+        model.updateDownloading -> "Downloading…"
+        update == null -> "Check for updates"
+        readyToInstall -> "Install update"
+        model.updateBackupVerified -> "Download update"
+        else -> "Update now"
+    }
+    Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface) {
+        Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("App updates", style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Serif)
+            val detail = when {
+                update == null -> "Cyclekeep checks GitHub for releases when you open the app, at most once a day."
+                model.developerMode -> "Exit developer mode to back up your personal history and update."
+                readyToInstall -> "Android will ask you to approve the update. If Android asks you to allow installs from Cyclekeep, return here and tap Install update again."
+                model.updateBackupVerified -> "Your backup is verified. Keep the file and any passphrase so you can restore after a reinstall."
+                else -> "Save and verify a portable backup of your history before downloading the update."
+            }
+            if (update != null) Text("Cyclekeep v${update.version} is available", style = MaterialTheme.typography.titleMedium)
+            Text(detail, style = MaterialTheme.typography.bodyMedium)
+            Button(
+                onClick = {
+                    when {
+                        update == null -> model.checkForUpdates(manual = true)
+                        readyToInstall -> installUpdate()
+                        model.updateBackupVerified -> model.downloadUpdate()
+                        else -> exportBackup()
+                    }
+                },
+                enabled = !model.updateChecking && !model.updateDownloading &&
+                    (update == null || (!model.busy && !model.developerMode)),
+            ) { Text(label) }
+        }
+    }
 }
 
 @Composable
