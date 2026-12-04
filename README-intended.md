@@ -33,6 +33,6 @@ Local records are encrypted with a device-held key. There are no accounts, analy
 
 A native watch companion should support quick logging and show whether an entry has reached the paired phone. Its transport and privacy behavior need explicit implementation and verification before support is claimed. Watch-to-phone delivery would be separate from exporting a backup.
 
-Background reminders, a separate app lock and iPhone support are not implemented. The browser prototype is a historical synthetic interface sketch; its simulated device synchronization is not part of the current product plan.
+Background reminders, a separate app lock and iPhone support are not implemented.
 
 No ads, compulsory questionnaires, sale of data or partner access by default. The person recording her history controls what is shared.

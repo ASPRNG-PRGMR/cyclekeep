@@ -1,6 +1,6 @@
 # Cyclekeep for Android · first iteration
 
-A Kotlin/Jetpack Compose app that keeps health data offline on phones and tablets, initially built for the available Samsung Galaxy Tab S10 FE+ (SM-X620). It opens with an empty history. The Python browser prototype remains a separate interface sketch in the repository root.
+A Kotlin/Jetpack Compose app that keeps health data offline on phones and tablets. It opens with an empty history.
 
 ## Included
 
@@ -39,7 +39,7 @@ From this directory:
 
 Wireless debugging must already be paired and authorised. The address/port can change; use the currently connected address from `adb devices`. Use `--serial SERIAL` for an already connected device, or `--build-only` to create an APK without installing it. The script uses `adb install -r` to preserve app data.
 
-The script looks for a compatible JDK, including the JDK bundled with the local STM32CubeMX installation. Set `CYCLEKEEP_JAVA_HOME` for another JDK, and `ANDROID_HOME` if the SDK is not at `~/Android/Sdk`. No Python virtual environment is involved in native Android builds; the existing `venv` still runs the browser prototype.
+The script looks for a compatible JDK, including the JDK bundled with the local STM32CubeMX installation. Set `CYCLEKEEP_JAVA_HOME` for another JDK, and `ANDROID_HOME` if the SDK is not at `~/Android/Sdk`.
 
 That script creates a debug APK at `app/build/outputs/apk/debug/app-debug.apk`. Public downloads are separately signed release APKs built with [`release.sh`](release.sh); see [release instructions](RELEASING.md). Package: `dev.noobiegg.cyclekeep`. Keep the release signing identity for updates. A debug APK cannot update a release installation in place.
 

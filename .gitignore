@@ -23,7 +23,7 @@
 *.key
 *.pem
 
-# Python prototype and local verification artifacts
+# Local environments and verification artifacts
 /venv/
 /.venv/
 __pycache__/
