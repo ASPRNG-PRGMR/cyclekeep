@@ -7,8 +7,16 @@ import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.*
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -32,6 +40,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -39,9 +48,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -51,6 +65,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.core.content.FileProvider
 import java.time.LocalDate
 import java.time.YearMonth
@@ -59,6 +74,8 @@ import kotlinx.coroutines.launch
 
 private val dayFormat = DateTimeFormatter.ofPattern("d MMM yyyy")
 private val fullDateFormat = DateTimeFormatter.ofPattern("EEEE, d MMMM")
+
+private data class ScreenDestination(val tab: Int, val careOpen: Boolean)
 
 @Composable
 fun TrackerApp(model: TrackerViewModel) {
@@ -120,9 +137,9 @@ fun TrackerApp(model: TrackerViewModel) {
                     InfoCard("Your history needs attention", "Local history could not be opened. It has not been replaced. Keep app storage intact; clearing it would remove the only local copy.")
                     Button(onClick = model::reload, enabled = !model.busy) { Text("Try again") }
                 } else {
-                    key(tab, careOpen, model.developerMode) {
-                        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                            if (careOpen) CareScreen(model) { careOpen = false } else when (tab) {
+                    key(model.developerMode) {
+                        ScreenTransition(ScreenDestination(tab, careOpen), model.reduceMotion) { screen ->
+                            if (screen.careOpen) CareScreen(model) { careOpen = false } else when (screen.tab) {
                                 0 -> TodayScreen(model, { editing = it }, { tab = 1 }, { deleteTarget = it }, { careOpen = true })
                                 1 -> CalendarScreen(model.entries, model.busy, model.periodDays, model.developerMode, model.reduceMotion) { editing = it }
                                 2 -> HistoryScreen(model.entries, model.busy) { editing = it }
@@ -183,6 +200,51 @@ fun TrackerApp(model: TrackerViewModel) {
         passwordMode == null && model.preview == null && !csvConfirm && !undoConfirm && editing == null && deleteTarget == null }?.let { update ->
         ConfirmDialog("Cyclekeep v${update.version} is available", "Open Settings to export and verify a portable backup before downloading the signed update. Android will ask before installing it.", "Review update",
             { dismissedUpdateVersion = update.version }, { dismissedUpdateVersion = update.version; tab = 3; careOpen = false })
+    }
+}
+
+@Composable
+private fun ScreenTransition(
+    destination: ScreenDestination,
+    reduceMotion: Boolean,
+    content: @Composable (ScreenDestination) -> Unit,
+) {
+    val enterOffset = with(LocalDensity.current) { 12.dp.roundToPx() }
+    val exitOffset = with(LocalDensity.current) { 4.dp.roundToPx() }
+    val layoutSign = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
+    AnimatedContent(
+        targetState = destination,
+        modifier = Modifier.fillMaxSize().clipToBounds(),
+        label = "screen transition",
+        transitionSpec = {
+            if (reduceMotion) {
+                (EnterTransition.None togetherWith ExitTransition.None).using(null)
+            } else {
+                val direction = when {
+                    targetState.tab != initialState.tab -> targetState.tab.compareTo(initialState.tab)
+                    targetState.careOpen -> 1
+                    else -> -1
+                } * layoutSign
+                val enter = fadeIn(tween(185, delayMillis = 40, easing = LinearOutSlowInEasing)) +
+                    slideInHorizontally(tween(225, easing = LinearOutSlowInEasing)) { direction * enterOffset }
+                val exit = fadeOut(tween(110, easing = LinearEasing)) +
+                    slideOutHorizontally(tween(110, easing = FastOutSlowInEasing)) { -direction * exitOffset }
+                (enter togetherWith exit).using(null)
+            }
+        },
+    ) { screen ->
+        val outgoingScreen = if (screen == destination) Modifier else Modifier
+            .clearAndSetSemantics { hideFromAccessibility() }
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    // A screen that's fading out can still be visible beneath its replacement.
+                    while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+                }
+            }
+        Column(
+            Modifier.fillMaxSize().then(outgoingScreen).verticalScroll(rememberScrollState()).padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+        ) { content(screen) }
     }
 }
 

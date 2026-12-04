@@ -46,12 +46,16 @@ class NavigationDeviceTest {
             compose.onNodeWithText("History", useUnmergedTree = true).performClick()
             compose.onNodeWithText("A history that stays.").assertIsDisplayed()
             compose.onNodeWithText("Settings", useUnmergedTree = true).performClick()
-            compose.onNodeWithText("Export encrypted backup").assertIsDisplayed()
+            compose.onNodeWithText("Export encrypted backup").performScrollTo().assertIsDisplayed()
             screenshot("data")
             compose.onNodeWithText("Export encrypted backup").performClick()
             compose.onNodeWithText("Protect your backup").assertIsDisplayed()
             compose.onNodeWithText("Choose backup location").assertIsEnabled()
             compose.onNodeWithText("Cancel").performClick()
+            compose.onNodeWithText("Care & plans").performScrollTo().performClick()
+            compose.onNodeWithText("Add pill plan").assertIsDisplayed()
+            compose.onNodeWithText("‹ Back").performClick()
+            compose.onNodeWithText("App updates").assertIsDisplayed()
         } finally {
             compose.runOnUiThread { model.setScreenshots(false) }
         }
