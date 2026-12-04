@@ -2,11 +2,11 @@
 
 A private period tracker that keeps your history on your own devices, with a recoverable copy on your laptop.
 
-**Status: native Android public preview, v0.2.2.** Cyclekeep keeps health history on the device in an Android app for phones and tablets in [`android/`](android/README.md). The earlier Python browser prototype remains available for interface exploration. Galaxy Watch 4 support is still planned. Laptop recovery uses manually exported files.
+**Status: native Android public preview, v0.2.3.** Cyclekeep keeps health history on the device in an Android app for phones and tablets in [`android/`](android/README.md). The earlier Python browser prototype remains available for interface exploration. Galaxy Watch 4 support is still planned. Laptop recovery uses manually exported files.
 
 ## Download
 
-[Download v0.2.2](https://github.com/ASPRNG-PRGMR/cyclekeep/releases/tag/v0.2.2). Android 10 or newer is required. The release page includes the signed APK and checksums. Existing release installations update in place; exported backups protect history if you later need to reinstall.
+[Download v0.2.3](https://github.com/ASPRNG-PRGMR/cyclekeep/releases/tag/v0.2.3). Android 10 or newer is required. The release page includes the signed APK and checksums. If you have v0.2.2 or newer, you can update from **Settings → App updates**.
 
 ## Android app
 
