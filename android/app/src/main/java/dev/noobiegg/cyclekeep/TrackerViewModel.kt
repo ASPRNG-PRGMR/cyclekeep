@@ -11,6 +11,8 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.security.MessageDigest
 
 class TrackerViewModel(application: Application) : AndroidViewModel(application) {
     private var store = LocalStore(application)
@@ -27,7 +29,14 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     var allowScreenshots by mutableStateOf(prefs.getBoolean("screenshots", false)); private set
     var exportLabel by mutableStateOf(prefs.getString("lastExport", null)); private set
     private var output: ByteArray? = null
+    private var pendingExportKind: String? = null
+    private var pendingUpdateSnapshot: HistorySnapshot? = null
     var outputKind by mutableStateOf<String?>(null); private set
+    var availableUpdate by mutableStateOf<ReleaseUpdate?>(null); private set
+    var updateChecking by mutableStateOf(false); private set
+    var updateDownloading by mutableStateOf(false); private set
+    var updateBackupVerified by mutableStateOf(false); private set
+    var readyUpdateApk by mutableStateOf<File?>(null); private set
 
     var developerMode by mutableStateOf(false); private set
     var periodDays by mutableStateOf(prefs.getInt("periodDays", 5)); private set
@@ -47,6 +56,8 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         if (value) { realPeriodDays = periodDays; realCycleDays = cycleDays }
         else { periodDays = realPeriodDays; cycleDays = realCycleDays }
         developerMode = value
+        updateBackupVerified = false
+        readyUpdateApk = null
         preview = null
         exportLabel = if (value) null else prefs.getString("lastExport", null)
         entries = emptyList()
@@ -62,6 +73,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             withContext(Dispatchers.IO) { store.saveSnapshot(HistorySnapshot(next, nextCare)) }
             entries = next
             care = nextCare
+            updateBackupVerified = false
             message = "Test history updated. Personal history is unchanged."
         }
     }
@@ -103,6 +115,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             val next = (entries.filter { it.date != entry.date } + entry).sortedBy { it.date }
             withContext(Dispatchers.IO) { store.save(next) }
             entries = next
+            updateBackupVerified = false
             message = "Saved on this device."
             onSaved()
         }
@@ -113,19 +126,27 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             val next = entries.filter { it.date != entry.date }
             withContext(Dispatchers.IO) { store.save(next) }
             entries = next
+            updateBackupVerified = false
             message = "Entry deleted. Exported backups are unchanged."
         }
     }
     fun prepareExport(kind: String, password: CharArray = charArrayOf()) {
-        if (busy || loadError) { password.fill('\u0000'); return }
+        if (busy || loadError || output != null || (kind == "update-backup" && (developerMode || availableUpdate == null))) {
+            password.fill('\u0000')
+            return
+        }
+        if (kind == "update-backup") updateBackupVerified = false
+        val snapshot = HistorySnapshot(entries, care)
         work {
             try {
                 output = withContext(Dispatchers.Default) {
-                    if (kind == "csv") Records.csv(entries) else {
-                        val plain = Records.encode(entries, allowFutureDates = developerMode, care = care)
+                    if (kind == "csv") Records.csv(snapshot.entries) else {
+                        val plain = Records.encode(snapshot.entries, allowFutureDates = developerMode, care = snapshot.care)
                         try { BackupCrypto.encrypt(plain, password) } finally { plain.fill(0) }
                     }
                 }
+                pendingExportKind = kind
+                pendingUpdateSnapshot = snapshot.takeIf { kind == "update-backup" }
                 outputKind = kind
             } finally { password.fill('\u0000') }
         }
@@ -133,17 +154,32 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     fun exportPickerLaunched() { outputKind = null }
     fun writeExport(uri: Uri?) {
         val bytes = output ?: return
+        val kind = pendingExportKind
+        val backupSnapshot = pendingUpdateSnapshot
         output = null
+        pendingExportKind = null
+        pendingUpdateSnapshot = null
         if (uri == null) { bytes.fill(0); return }
         work {
             try {
                 withContext(Dispatchers.IO) {
                     getApplication<Application>().contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes); it.flush() }
                         ?: throw IllegalStateException("Destination unavailable")
+                    if (kind == "update-backup") {
+                        val readBack = getApplication<Application>().contentResolver.openInputStream(uri)?.use { it.readLimited(BackupCrypto.MAX_FILE_BYTES + 1) }
+                            ?: throw IllegalArgumentException("Couldn’t read back the backup. Choose another location before updating.")
+                        try {
+                            require(MessageDigest.isEqual(bytes, readBack)) { "The backup could not be verified. Choose another location before updating." }
+                        } finally { readBack.fill(0) }
+                    }
+                }
+                if (kind == "update-backup") {
+                    updateBackupVerified = backupSnapshot == HistorySnapshot(entries, care)
+                    require(updateBackupVerified) { "Your history changed while saving the backup. Export it again before updating." }
                 }
                 exportLabel = java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm"))
                 if (!developerMode) prefs.edit { putString("lastExport", exportLabel) }
-                message = "Export saved to your chosen location. Keep a copy outside this device."
+                message = if (kind == "update-backup") "Backup saved and read back successfully. Keep it outside this phone before installing." else "Export saved to your chosen location. Keep a copy outside this device."
             } finally { bytes.fill(0) }
         }
     }
@@ -167,6 +203,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             withContext(Dispatchers.IO) { store.restoreSnapshot(next) }
             entries = next.entries
             care = next.care
+            updateBackupVerified = false
             preview = null
             hasPrevious = true
             message = "History restored. Your pre-restore copy is available in Settings."
@@ -178,6 +215,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             val snapshot = withContext(Dispatchers.IO) { store.undoRestoreSnapshot() }
             entries = snapshot.entries
             care = snapshot.care
+            updateBackupVerified = false
             hasPrevious = false
             message = "Pre-restore history recovered."
         }
@@ -188,6 +226,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             next.validate(developerMode)
             withContext(Dispatchers.IO) { store.saveSnapshot(HistorySnapshot(entries, next)) }
             care = next
+            updateBackupVerified = false
             message = "Care plan saved on this device."
             onSaved()
         }
@@ -196,6 +235,49 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         if (!developerMode && date > java.time.LocalDate.now()) return
         val logs = care.doses.filterNot { it.planId == plan.id && it.date == date }
         saveCare(care.copy(doses = if (status == null) logs else logs + PillLog(plan.id, date, status)))
+    }
+    fun checkForUpdates(manual: Boolean = false) {
+        if (updateChecking || updateDownloading) return
+        val app = getApplication<Application>()
+        val version = app.packageManager.getPackageInfo(app.packageName, 0).versionName ?: return
+        val now = System.currentTimeMillis()
+        val recent = prefs.getString("lastUpdateCheckVersion", null) == version &&
+            now - prefs.getLong("lastUpdateCheck", 0L) in 0 until 24 * 60 * 60 * 1000L
+        if (!manual && recent) {
+            if (availableUpdate == null) {
+                val cached = prefs.getString("cachedUpdate", null)
+                availableUpdate = cached?.let { runCatching { ReleaseUpdates.parse(it, version) }.getOrNull() }
+            }
+            return
+        }
+        prefs.edit { putLong("lastUpdateCheck", now); putString("lastUpdateCheckVersion", version) }
+        updateChecking = true
+        viewModelScope.launch {
+            try {
+                val response = withContext(Dispatchers.IO) { ReleaseUpdates.fetchLatest() }
+                val latest = ReleaseUpdates.parse(response, version)
+                if (latest?.version != availableUpdate?.version) { readyUpdateApk = null; updateBackupVerified = false }
+                availableUpdate = latest
+                prefs.edit { putString("cachedUpdate", response.takeIf { latest != null }) }
+                if (manual) message = availableUpdate?.let { "Cyclekeep v${it.version} is available." } ?: "You have the latest published release."
+            } catch (error: Exception) {
+                if (manual) message = "Couldn’t check GitHub for updates. Check your connection and try again."
+            } finally { updateChecking = false }
+        }
+    }
+    fun downloadUpdate() {
+        val update = availableUpdate ?: return
+        if (busy || developerMode || !updateBackupVerified || updateDownloading || updateChecking) return
+        updateDownloading = true
+        readyUpdateApk = null
+        viewModelScope.launch {
+            try {
+                readyUpdateApk = withContext(Dispatchers.IO) { ReleaseUpdates.downloadAndVerify(getApplication(), update) }
+                message = "Verified APK ready. Android will ask you to approve installation."
+            } catch (error: Exception) {
+                message = if (error is IllegalArgumentException) error.message else "Couldn’t prepare the update. Your app and backup were not changed."
+            } finally { updateDownloading = false }
+        }
     }
     override fun onCleared() { output?.fill(0); super.onCleared() }
 }
