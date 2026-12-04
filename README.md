@@ -4,6 +4,10 @@ A private period tracker that keeps your history on your own devices, with a rec
 
 **Status: native Android development build, v0.2.** Cyclekeep now has an offline Android app for phones and tablets in [`android/`](android/README.md). The earlier Python browser prototype remains available for interface exploration. Galaxy Watch 4 support is still planned. Laptop recovery uses manually exported files.
 
+## Download
+
+[Download v0.2.0, the first public preview](https://github.com/ASPRNG-PRGMR/cyclekeep/releases/tag/v0.2.0). Android 10 or newer is required. The release page includes the signed APK, checksums, features and migration instructions for existing development builds.
+
 ## Android app
 
 The first version includes daily logging, explicit period-start dates, an emoji calendar, history, Sumi-inspired navigation, encrypted local storage, backup/restore with optional passphrase protection, and optional readable CSV export. It starts empty, offers next-period estimates after four completed recorded cycles, and makes no phase or ovulation predictions. Pattern preferences and an isolated developer sandbox are available in Settings. There is no network permission, account, or automatic cloud backup; a separate app lock is not included.
