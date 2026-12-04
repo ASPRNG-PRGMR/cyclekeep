@@ -2,11 +2,11 @@
 
 A private period tracker that keeps your history on your own devices, with a recoverable copy on your laptop.
 
-**Status: first native Android iteration, v0.1.** Cyclekeep now has an offline Android app for phones and tablets in [`android/`](android/README.md). The earlier Python browser prototype remains available for interface exploration. Laptop sync and Galaxy Watch 4 support are still planned.
+**Status: native Android development build, v0.2.** Cyclekeep now has an offline Android app for phones and tablets in [`android/`](android/README.md). The earlier Python browser prototype remains available for interface exploration. Galaxy Watch 4 support is still planned. Laptop recovery uses manually exported files.
 
 ## Android app
 
-The first version includes daily logging, explicit period-start dates, an emoji calendar, history, Sumi-inspired navigation, encrypted local storage, passphrase-protected backup/restore, and optional readable CSV export. It starts empty, offers next-period estimates after four completed recorded cycles, and makes no phase or ovulation predictions. Pattern preferences and an isolated developer sandbox are available in Settings. There is no network permission, account, or automatic cloud backup; it does not yet implement Tailscale sync or a separate app lock.
+The first version includes daily logging, explicit period-start dates, an emoji calendar, history, Sumi-inspired navigation, encrypted local storage, backup/restore with optional passphrase protection, and optional readable CSV export. It starts empty, offers next-period estimates after four completed recorded cycles, and makes no phase or ovulation predictions. Pattern preferences and an isolated developer sandbox are available in Settings. There is no network permission, account, or automatic cloud backup; a separate app lock is not included.
 
 Build and install on the authorised wireless ADB device:
 
@@ -15,11 +15,13 @@ cd android
 ./build.sh --wireless 10.118.98.43:46031
 ```
 
-Use the current address from `adb devices` if the port changes. See the [Android README](android/README.md) for build requirements, storage and recovery details, limits, and checks. The [intended application README](README-intended.md) preserves the original vision and personal motivation.
+Use the current address from `adb devices` if the port changes. See the [Android README](android/README.md) for build requirements, storage and recovery details, limits, and checks. The [intended application README](README-intended.md) describes the current scope and personal motivation.
 
 Keep an encrypted export and its passphrase outside the device before depending on local history. This is an early development build, not a claim that every planned protection is complete.
 
-## Run the browser prototype
+## Run the historical browser prototype
+
+This synthetic sketch predates the file-based backup direction. Its laptop sync controls are historical simulations, not planned features or real services. Android is the maintained app.
 
 Use the existing virtual environment from the repository root:
 
@@ -49,7 +51,7 @@ The phone navigation borrows Sumi’s home-screen motion: a spring-driven moving
 
 Use **fictional data only**. Edits, simulated device copies, watch queues, and snapshots live in JavaScript memory in the current tab. Refreshing or closing the page discards them. Downloads happen only when you select an export; exported JSON and CSV are real, readable files, without encryption. Imports are validated locally and are not uploaded to Python. Only Cyclekeep prototype JSON exports are supported for restore; CSV is a viewing format.
 
-The Python server binds to `127.0.0.1`, serves an explicit set of assets plus synthetic seed data, and accepts no record writes. It does not serve the repository or the virtual environment. This is a local development server, not a deployment target: no Tailscale connection, reverse proxy, accounts, encryption, persistent storage, native device integrations, or real backups have been implemented.
+The Python server binds to `127.0.0.1`, serves an explicit set of assets plus synthetic seed data, and accepts no record writes. It does not serve the repository or the virtual environment. This is a local development server, not a deployment target: no network synchronization, accounts, encryption, persistent storage, native device integrations, or real backups have been implemented.
 
 The cycle card is a fixed fictional day-12 illustration, anchored to the server’s local date when the page loads. Calendar phase markings are sample visual states, not calculated health predictions, and do not change when sample records are edited. This phase is for deciding how the interface should feel.
 
@@ -88,101 +90,22 @@ If Playwright is installed elsewhere, set `PLAYWRIGHT_MODULE` to its package dir
 
 ## Why this exists
 
-Losing a phone should not mean losing years of period history. Keeping that history should not require handing intimate data to an app company either.
-This project started after someone very precious to me lost her previous tracking data.
-The aim is a simple app for women to record their periods, understand their own patterns, and keep control of where that information goes. Daily use should be straightforward even if the initial private sync setup needs some technical help.
+Losing a phone should not mean losing years of period history. This project started after someone very precious to me lost her previous tracking data.
 
-## Intended application
+Phones and watches are the main daily-use targets. The laptop is a place to keep backup files; no server, VPN or synchronization setup is needed. A native watch companion is still planned. See [product direction](README-intended.md).
 
-- Record period days, flow, spotting, and optional symptoms or notes. Make corrections easy.
-- Show a readable calendar and past cycles, with small symbols as well as colour.
-- Save entries on the phone immediately, including when there is no internet or the laptop is asleep.
-- Sync with a laptop over a private Tailscale connection, automatically when available or with **Sync now**.
-- Create versioned backups on the laptop after successful syncs that change data.
-- Offer **Export backup**, **Export CSV**, and **Restore backup** without a subscription or developer account.
-- Recover history on a replacement phone from the laptop or an exported backup.
-- Support quick logging on a Galaxy Watch 4 without making the watch hold the full history.
+## Backup and recovery
 
-No ads, analytics SDKs, sale of data, or compulsory symptom questionnaires. No partner access by default: the person tracking her periods controls access and exports.
+In Settings, choose **Export encrypted backup**, optionally enter a passphrase, and save the `.cyclekeep` file. Copy it to a laptop, external drive or another safe location. On a replacement Android phone, choose **Restore encrypted backup**, enter the same passphrase (or leave it empty), review the contents and restore. A local pre-restore copy allows undo.
 
-## Device direction
+Passphrases have no minimum length; empty and one-character values are accepted. A passwordless file uses the same envelope but provides no password-based privacy. Keep any chosen password separately accessible. Manual exports are snapshots: export again after changes you want to protect. CSV is readable daily history only, not full recovery.
 
-Phones and watches are the primary daily-use targets. The laptop is a private backup and recovery destination, not the main tracking interface. Phone readability and simple daily logging take priority over tablet or desktop layouts.
+Backups include daily logs, pain, pill schedules, taken/skipped logs and appointment notes. App appearance and usual cycle/period length preferences stay device-local. Local encryption does not replace the device screen lock or an independent backup.
 
-Android phones and tablets now have the first native iteration. Laptop sync, the watch companion, and iPhone support remain planned; the browser prototype still simulates those device interactions.
+## Care features
 
-| Device | Planned experience |
-| --- | --- |
-| Android phone / tablet | Offline recording, calendar, encrypted export, and restore implemented in the first iteration. Private sync remains planned. |
-| Laptop | Private backup, sync and recovery service. First validate on Linux, then package and test for Windows and macOS. |
-| Galaxy Watch 4 | Native Wear OS companion for quick entries, a minimal daily view, and a visible pending-sync state. |
-| iPhone | Later milestone. Validate local storage, background restrictions, and recovery separately before claiming support. |
+Open **Care & plans** from Today or Settings for configurable pill schedules, appointment notes and offline guides. Pill plans support inclusive start/end dates, a time, optional instructions and repeated taking/break days. Checklists let you mark taken, skipped or unrecorded on a selected day. These tools do not prescribe medication, book appointments or send background notifications.
 
-The Galaxy Watch 4 runs Wear OS. The first watch design assumes a paired Android phone and does not assume a Tailscale client is available on the watch. [Samsung device guidance](https://www.samsung.com/us/support/answer/ANS10003348/)
+Daily logs include an optional 0–10 pain score and duration. History can filter days with pain. Guidance explains when to seek medical help without inferring a diagnosis. Guides reference [NHS period pain](https://www.nhs.uk/symptoms/period-pain/), [CDC menstrual hygiene](https://www.cdc.gov/hygiene/about/menstrual-hygiene.html), [NHS periods](https://www.nhs.uk/conditions/periods/) and [FDA PCOS information](https://www.fda.gov/consumers/womens-health-topics/polycystic-ovary-syndrome-pcos).
 
-## A calendar that is easy to read
-
-Use a quiet visual style, readable text, and optional emoji. Colour should help, but never carry the meaning alone.
-
-| Calendar meaning | Suggested symbol | Display rule |
-| --- | --- | --- |
-| Recorded menstruation | 🩸 | Marks days the user actually logged bleeding. Distinguish spotting in the details. |
-| Estimated follicular phase | 🌱 | Optional phase overlay with an “Estimated” label. |
-| Estimated ovulation | 🌼 | A flower with an estimate label; never a claim that ovulation occurred. |
-| Estimated luteal phase | 🍃 | Optional phase overlay with an “Estimated” label. |
-
-Start with recorded period days. Add phase estimates only after their limitations and behaviour have been reviewed. The four calendar labels are a simplified presentation: menstruation occurs during the follicular phase, and ovulation separates the follicular and luteal phases. [UCSF cycle overview](https://crh.ucsf.edu/about-fertility/normal-menstrual-cycle)
-
-Recorded entries take visual priority over estimates. Estimated dates need an outline or another distinct marker as well as text. Include a legend, screen-reader labels, and an option to hide phase symbols or all estimates. Avoid attaching mood, productivity, or personality assumptions to phases.
-
-Dates alone cannot confirm ovulation. This app is for recording and personal reference, not diagnosis or contraception; it must never label days as “safe” for unprotected sex. [NHS fertility-awareness guidance](https://www.nhs.uk/contraception/methods-of-contraception/natural-family-planning/)
-
-## How private sync should work
-
-```text
-Galaxy Watch 4 ⇄ Paired Android app ⇄ Private Tailscale connection
-                    local storage                  ⇅
-                                       Laptop: HTTPS reverse proxy
-                                                   ⇅
-                                       Local sync service + database
-                                                   ↓
-                                       Versioned encrypted backups
-
-Laptop browser ⇄ Local application
-Manual export → A location chosen by the user
-```
-
-Use **Tailscale Serve** as the initial reverse proxy. It exposes a local service inside the tailnet and respects its access rules. Keep the application service bound to loopback, require application authentication as well, and allow only approved devices. Do not enable public Funnel access or router port forwarding. [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve), [Funnel access model](https://tailscale.com/docs/features/tailscale-funnel)
-
-The laptop can be switched off between syncs. The phone keeps changes locally and shows what is still waiting. “Saved on phone,” “Synced to laptop,” and “Backup created” are separate states. Watch entries also distinguish delivery to the phone from backup on the laptop.
-
-The watch transport needs a privacy check before implementation. Android's Wear OS Data Layer can route through Google servers when Bluetooth is unavailable; it is not a guaranteed Bluetooth-only path. The proposed design uses encrypted application payloads and clearly explains this dependency before watch sync is enabled. [Android Data Layer documentation](https://developer.android.com/training/wearables/data/overview)
-
-## Backups and exports
-
-The first Android iteration keeps an encrypted JSON snapshot with atomic replacement. A transactional database is planned before multi-device sync. JSON is the full, versioned interchange format inside encrypted backups; CSV is a convenient, readable export. Neither file should be used as a shared database that multiple devices overwrite.
-
-- **Automatic backup:** an encrypted JSON snapshot on the laptop after each successful sync batch that changes records, with older versions retained.
-- **Manual backup:** the same complete backup format, available from the phone or laptop. Show whether any device still has unsynced entries.
-- **Readable export:** plain JSON or CSV only when deliberately selected. Explain that anyone with the file can read it. CSV is not a complete restore format.
-- **Recovery:** preview and validate a backup before restoring. Keep the existing history until the restore succeeds.
-
-A second encrypted copy on a user-chosen external drive protects against losing the laptop too. Sync can propagate deletions, so it is not a substitute for backups. Show the last successful backup time and make a restore practice run part of setup.
-
-## What “safe” means here
-
-The planned baseline is encrypted transport, protected local storage, encrypted backups, device revocation, minimal permissions, and no health data in logs or notifications by default. Keep recovery credentials outside the phone so losing it does not also lose the only way to unlock a backup.
-
-The laptop is a trusted endpoint: it can read records when the application is unlocked. A shared computer needs a separate protected OS account. Network encryption cannot protect an unlocked device from someone using it, and revoking a lost device cannot erase data it already holds.
-
-Self-hosted storage still has infrastructure dependencies. Tailscale supplies network coordination, and the watch integration uses Google Play services. Document their metadata and transport behaviour; do not promise that no third party is involved. Use neutral device names because HTTPS certificate names can appear in public certificate transparency logs. [Tailscale HTTPS documentation](https://tailscale.com/docs/how-to/set-up-https-certificates)
-
-## Development direction
-
-The Python browser simulation established the interface and Sumi-inspired motion. The first Kotlin/Compose Android iteration adds persistent offline logging and manual encrypted backup and restore. Next, validate the app on the Samsung tablet and exercise recovery with synthetic records, then develop private laptop sync with versioned backups, laptop editing, and the watch companion. Those later protections remain requirements rather than guarantees of the current app.
-
-The detailed implementation plan is kept locally in `plan.md`, which is intentionally excluded from Git. This README retains the public project scope so the repository remains understandable without that file.
-
-## Name
-
-**Cyclekeep** — keeping cycle history, simply and privately. The repository name is `cyclekeep`.
+The local `suggestions.txt` file stays ignored by Git.
