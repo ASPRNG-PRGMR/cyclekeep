@@ -14,7 +14,7 @@ With `JAVA_HOME` pointing to JDK 17–24 and `ANDROID_HOME` to the Android SDK, 
 
 This runs release unit tests and lint, builds and checks APK alignment, signs with the existing key, verifies signatures, and writes an APK and SHA256SUMS into the ignored `artifacts/releases/vVERSION/` directory. It deliberately stops if the signing key is missing rather than silently creating a different identity. Only the APK and checksum file are uploaded.
 
-Before publishing, update `versionCode` and `versionName`, review release notes, inspect the APK manifest for `debuggable` and permissions, and smoke-test on an isolated installation. Commit and push the release source, tag that exact commit, and publish the GitHub release with its matching APK and checksums. Early development releases are marked as previews. Never overwrite a published tag or asset to change an existing release.
+Before publishing, update `versionCode` and `versionName`, review release notes, inspect the APK manifest for `debuggable` and permissions, and smoke-test on an isolated installation. Commit and push the release source, tag that exact commit, and publish the GitHub release with its matching APK and checksums. Use a concise title such as `Cyclekeep v0.2.2`, with details and preview status in the release body. Publish an installable update as a full GitHub release so the app's `/releases/latest` check can find it. Never overwrite a published tag or asset to change an existing release.
 
 ## Development-build migration
 

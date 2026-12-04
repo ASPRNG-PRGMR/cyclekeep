@@ -2,15 +2,15 @@
 
 A private period tracker that keeps your history on your own devices, with a recoverable copy on your laptop.
 
-**Status: native Android public preview, v0.2.1.** Cyclekeep has an offline Android app for phones and tablets in [`android/`](android/README.md). The earlier Python browser prototype remains available for interface exploration. Galaxy Watch 4 support is still planned. Laptop recovery uses manually exported files.
+**Status: native Android public preview, v0.2.2.** Cyclekeep keeps health history on the device in an Android app for phones and tablets in [`android/`](android/README.md). The earlier Python browser prototype remains available for interface exploration. Galaxy Watch 4 support is still planned. Laptop recovery uses manually exported files.
 
 ## Download
 
-[Download v0.2.1](https://github.com/ASPRNG-PRGMR/cyclekeep/releases/tag/v0.2.1). Android 10 or newer is required. The release page includes the signed APK and checksums. Existing v0.2.0 release installations update in place.
+[Download v0.2.2](https://github.com/ASPRNG-PRGMR/cyclekeep/releases/tag/v0.2.2). Android 10 or newer is required. The release page includes the signed APK and checksums. Existing release installations update in place; exported backups protect history if you later need to reinstall.
 
 ## Android app
 
-The app includes dated period starts and phase changes, an emoji calendar, optional daily bleeding and notes, history, Sumi-inspired navigation, encrypted local storage, backup/restore with optional passphrase protection, and optional readable CSV export. Mark a phase once and the calendar carries it forward until the next change; bleeding on intervening days is not assumed. It starts empty, offers next-period estimates after four completed recorded cycles, and makes no phase or ovulation predictions. Pattern preferences and an isolated developer sandbox are available in Settings. There is no network permission, account, or automatic cloud backup; a separate app lock is not included.
+The app includes dated period starts and phase changes, an emoji calendar, optional daily bleeding and notes, history, Sumi-inspired navigation, encrypted local storage, backup/restore with optional passphrase protection, and optional readable CSV export. Mark a phase once and the calendar carries it forward until the next change; bleeding on intervening days is not assumed. It starts empty, offers next-period estimates after four completed recorded cycles, and makes no phase or ovulation predictions. Pattern preferences and an isolated developer sandbox are available in Settings. Update checks contact GitHub, and APK downloads start only when chosen; health history is never uploaded. There is no account or automatic cloud backup; a separate app lock is not included.
 
 Build and install on the authorised wireless ADB device:
 

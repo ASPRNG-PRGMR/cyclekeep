@@ -1,6 +1,6 @@
 # Cyclekeep for Android · first iteration
 
-An offline Kotlin/Jetpack Compose app for phones and tablets, initially built for the available Samsung Galaxy Tab S10 FE+ (SM-X620). It opens with an empty history. The Python browser prototype remains a separate interface sketch in the repository root.
+A Kotlin/Jetpack Compose app that keeps health data offline on phones and tablets, initially built for the available Samsung Galaxy Tab S10 FE+ (SM-X620). It opens with an empty history. The Python browser prototype remains a separate interface sketch in the repository root.
 
 ## Included
 
@@ -10,6 +10,7 @@ An offline Kotlin/Jetpack Compose app for phones and tablets, initially built fo
 - Encrypted local storage with atomic replacement. The app reports a successful save only after the write completes; an unreadable history is never silently replaced with an empty one.
 - Passphrase-protected portable backups through Android's document picker, validated restore previews, and one encrypted pre-restore copy for undoing a restore.
 - Explicitly confirmed readable CSV export, light/dark/system appearance, reduced motion, and screenshots blocked by default.
+- GitHub release checks on app open, a verified pre-update backup, and a user-approved signed APK install.
 - Adaptive tablet layout and a compact phone layout.
 
 Laptop recovery uses manually exported backup files, with no network setup. There is no watch app, background backup, reminder system, or separate app lock yet. This is an early development build. Use the device screen lock, and keep a portable backup and its passphrase somewhere accessible without this device. Uninstalling or clearing app storage removes local records and the device key.
@@ -46,7 +47,7 @@ That script creates a debug APK at `app/build/outputs/apk/debug/app-debug.apk`. 
 
 New history writes use JSON version 3 with optional phase markers and care records; existing version 1 and 2 histories and backups remain readable. The encrypted backup envelope remains version 1. The live history is versioned JSON encrypted with AES-256-GCM using an Android Keystore key. It lives under the app's `noBackupFilesDir`. `AtomicFile` provides atomic replacement; operations are serialised before state is updated. This version rewrites the encrypted snapshot per change rather than maintaining a database. The current limits are 10,000 entries, 500 characters per note, and 8 MB of encoded history.
 
-Local keys are device-bound and are not exported. The app has no internet permission, broad storage permission, analytics, or external scripts. Android cloud backup and device-transfer rules exclude app data. These are app configuration controls, not a promise about every device vendor's implementation. [Android backup rules](https://developer.android.com/identity/data/autobackup)
+Local keys are device-bound and are not exported. The app has internet permission only for GitHub release checks and user-requested APK downloads. It has no broad storage permission, analytics, or external scripts. Android cloud backup and device-transfer rules exclude app data. These are app configuration controls, not a promise about every device vendor's implementation. [Android backup rules](https://developer.android.com/identity/data/autobackup)
 
 Portable `.cyclekeep` backup version 1 is a binary envelope:
 
