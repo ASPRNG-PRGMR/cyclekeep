@@ -21,11 +21,12 @@ object CyclePattern {
         return ChronoUnit.DAYS.between(previous, date) < (typicalLength(entries) ?: fallbackLength.toLong())
     }
     fun expected(entries: List<DayEntry>, date: LocalDate, duration: Int): Boolean {
-        if (entries.any { it.date == date }) return false
+        if (entries.any { it.date == date && it.flow != Flow.UNKNOWN }) return false
         val start = starts(entries).lastOrNull { it <= date } ?: return false
         // A recorded end of bleeding takes priority over the preferred duration.
         return ChronoUnit.DAYS.between(start, date) < duration &&
-            entries.none { it.date > start && it.date <= date && !it.flow.isPeriod }
+            entries.none { it.date > start && it.date <= date &&
+                ((it.flow != Flow.UNKNOWN && !it.flow.isPeriod) || (it.phase != null && it.phase != CyclePhase.MENSTRUATION)) }
     }
     fun samples(today: LocalDate = LocalDate.now()): List<DayEntry> = (0..6).flatMap { cycle ->
         val start = today.minusDays(3 + cycle * 28L)

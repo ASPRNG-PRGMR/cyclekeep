@@ -40,7 +40,7 @@ class CareDeviceTest {
             ready(model)
             compose.runOnUiThread { model.loadSamples(empty = true); model.chooseTheme("Light") }
             ready(model)
-            tap("Pain, phase, symptoms & note")
+            tap("Pain, symptoms & note")
             tap("8")
             tap("More than a day")
             tap("Save today")

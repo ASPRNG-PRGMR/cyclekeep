@@ -225,6 +225,7 @@ private fun CycleCard(entries: List<DayEntry>, modifier: Modifier, compact: Bool
 
 @Composable
 private fun TodayActions(entries: List<DayEntry>, today: LocalDate, busy: Boolean, edit: (LocalDate) -> Unit, calendar: () -> Unit, developerMode: Boolean) {
+    val timeline = remember(entries) { PhaseTimeline(entries) }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
         Text("This week", fontWeight = FontWeight.SemiBold)
         TextButton(onClick = calendar) { Text("View cycles") }
@@ -241,7 +242,7 @@ private fun TodayActions(entries: List<DayEntry>, today: LocalDate, busy: Boolea
                 Column(Modifier.padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(date.dayOfWeek.name.take(1), style = MaterialTheme.typography.labelSmall)
                     Text(date.dayOfMonth.toString(), fontWeight = FontWeight.Medium)
-                    Text(entry?.phase?.symbol ?: entry?.flow?.symbol ?: " ", fontSize = 14.sp)
+                    Text(timeline.phaseOn(date)?.symbol ?: entry?.flow?.symbol?.takeIf(String::isNotEmpty) ?: " ", fontSize = 14.sp)
                 }
             }
         }
@@ -254,10 +255,10 @@ private fun TodayActions(entries: List<DayEntry>, today: LocalDate, busy: Boolea
             recent.forEachIndexed { index, entry ->
                 if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Row(Modifier.fillMaxWidth().clickable(enabled = !busy) { edit(entry.date) }.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(entry.phase?.symbol ?: entry.flow.symbol, fontSize = 22.sp)
+                    Text(timeline.phaseOn(entry.date)?.symbol ?: entry.flow.symbol, fontSize = 22.sp)
                     Column(Modifier.weight(1f)) {
                         Text(entry.date.format(dayFormat), style = MaterialTheme.typography.labelLarge)
-                        Text(entry.phase?.label ?: entry.flow.label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(timeline.phaseOn(entry.date)?.label ?: entry.flow.label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Edit ${entry.date.format(dayFormat)}")
                 }
@@ -275,7 +276,8 @@ private fun HistoryScreen(entries: List<DayEntry>, busy: Boolean, edit: (LocalDa
     var phaseName by rememberSaveable { mutableStateOf<String?>(null) }
     var startsOnly by rememberSaveable { mutableStateOf(false) }
     var painOnly by rememberSaveable { mutableStateOf(false) }
-    val filtered = entries.filter { matchesHistory(it, query, flowName?.let(Flow::valueOf), phaseName?.let(CyclePhase::valueOf), startsOnly) && (!painOnly || (it.pain ?: 0) > 0) }
+    val timeline = remember(entries) { PhaseTimeline(entries) }
+    val filtered = entries.map { it.copy(phase = timeline.phaseOn(it.date)) }.filter { matchesHistory(it, query, flowName?.let(Flow::valueOf), phaseName?.let(CyclePhase::valueOf), startsOnly) && (!painOnly || (it.pain ?: 0) > 0) }
     OutlinedTextField(query, onValueChange = { query = it }, label = { Text("Search notes or symptoms") }, singleLine = true, modifier = Modifier.fillMaxWidth())
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         HistoryFilterMenu(flowName?.let { Flow.valueOf(it).label } ?: "All flow", listOf("All flow" to null) + Flow.entries.map { it.label to it.name }) { flowName = it }
@@ -440,36 +442,36 @@ private fun EntryDialog(initialDate: LocalDate, existing: DayEntry?, busy: Boole
     var phase by remember { mutableStateOf(existing?.phase) }
     var pain by remember { mutableStateOf(existing?.pain) }
     var painDuration by remember { mutableStateOf(existing?.painDuration) }
-    var flow by remember { mutableStateOf(existing?.flow ?: Flow.NONE) }
+    var flow by remember { mutableStateOf(existing?.flow ?: Flow.UNKNOWN) }
     var started by remember { mutableStateOf(existing?.periodStart ?: false) }
     var symptoms by remember { mutableStateOf(existing?.symptoms ?: emptyList()) }
     var note by remember { mutableStateOf(existing?.note ?: "") }
     val form: @Composable () -> Unit = {
             Column(if (inline) Modifier else Modifier.heightIn(max = 570.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 if (!inline) Text(initialDate.format(fullDateFormat), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
-                Text("Bleeding", style = MaterialTheme.typography.labelLarge)
+                Text("Bleeding · optional", style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Flow.entries.forEach { option -> FilterChip(modifier = Modifier.heightIn(min = 48.dp), selected = flow == option, onClick = { flow = option; if (!option.isPeriod) started = false }, label = { Text(option.label) }) }
+                    Flow.entries.forEach { option -> FilterChip(modifier = Modifier.heightIn(min = 48.dp), selected = flow == option, onClick = { flow = option; if (option == Flow.NONE || option == Flow.SPOTTING) started = false }, label = { Text(option.label) }) }
                 }
-                if (flow.isPeriod) {
+                if (flow == Flow.UNKNOWN || flow.isPeriod) {
                     if (conflict == null || existing?.periodStart == true) {
-                        SettingSwitch("Period started this day", "Only the first bleeding day starts a new cycle.", started, { started = it; earlyConfirmed = false })
+                        SettingSwitch("Period started this day", "Mark the first day once; bleeding details can be left unrecorded.", started, { started = it; earlyConfirmed = false })
                         if (started && early) SettingSwitch("A new period started early", "This is before the expected end of your current cycle. Confirm a genuinely new period, not another bleeding day.", earlyConfirmed, { earlyConfirmed = it })
                     } else Text("Period already started ${conflict.format(dayFormat)}. Log bleeding here, or edit that original start to correct its date.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
                 }
-                if (inline) OutlinedButton(onClick = { detailsExpanded = !detailsExpanded }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                    Text(if (detailsExpanded) "Hide optional details" else "Pain, phase, symptoms & note")
-                }
-                if (detailsExpanded) {
-                PainInput(pain, painDuration) { score, duration -> pain = score; painDuration = duration }
-                Text("Cycle phase · optional", style = MaterialTheme.typography.labelLarge)
+                Text("Phase changed today?", style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(modifier = Modifier.heightIn(min = 48.dp), selected = phase == null, onClick = { phase = null }, label = { Text("Unspecified") })
+                    FilterChip(modifier = Modifier.heightIn(min = 48.dp), selected = phase == null, onClick = { phase = null }, label = { Text("No change") })
                     CyclePhase.entries.forEach { option ->
                         FilterChip(modifier = Modifier.heightIn(min = 48.dp), selected = phase == option, onClick = { phase = option }, label = { Text(option.display) })
                     }
                 }
-                Text("Your own label, not a prediction or confirmation of ovulation.", style = MaterialTheme.typography.bodySmall)
+                Text("Mark a phase once; it fills calendar days until the next change. A period start begins menstruation. No change removes this day's phase marker. These are your labels, not predictions.", style = MaterialTheme.typography.bodySmall)
+                if (inline) OutlinedButton(onClick = { detailsExpanded = !detailsExpanded }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    Text(if (detailsExpanded) "Hide optional details" else "Pain, symptoms & note")
+                }
+                if (detailsExpanded) {
+                PainInput(pain, painDuration) { score, duration -> pain = score; painDuration = duration }
                 Text("Anything to note? Optional", style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     symptomOptions.forEach { symptom -> FilterChip(modifier = Modifier.heightIn(min = 48.dp), selected = symptom in symptoms, onClick = { symptoms = if (symptom in symptoms) symptoms - symptom else symptoms + symptom }, label = { Text(symptom) }) }

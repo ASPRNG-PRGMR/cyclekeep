@@ -42,7 +42,7 @@ class DeveloperModeDeviceTest {
             assertTrue(model.entries.any { it.date == LocalDate.now() && it.periodStart })
             compose.onNodeWithText("TEST").assertIsDisplayed()
             screenshot("developer-today")
-            compose.onNodeWithText("Pain, phase, symptoms & note").performScrollTo().performClick()
+            compose.onNodeWithText("Pain, symptoms & note").performScrollTo().performClick()
             compose.onNodeWithText("A small note (optional)").performScrollTo().performTextReplacement("INLINE SANDBOX CHECK")
             compose.onNodeWithText("Save today").performScrollTo().performClick()
             ready(model)

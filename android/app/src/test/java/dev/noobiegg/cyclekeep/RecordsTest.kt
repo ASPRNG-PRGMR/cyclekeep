@@ -32,9 +32,16 @@ class RecordsTest {
     @Test fun datesAndPeriodStartsAreValidated() {
         assertThrows(IllegalArgumentException::class.java) { entry.copy(date = LocalDate.now().plusDays(1)).validate() }
         assertThrows(IllegalArgumentException::class.java) { entry.copy(flow = Flow.SPOTTING).validate() }
+        assertEquals(entry.copy(flow = Flow.UNKNOWN), entry.copy(flow = Flow.UNKNOWN).validate())
         assertThrows(IllegalArgumentException::class.java) { entry.copy(symptoms = listOf("Unknown")).validate() }
         assertThrows(IllegalArgumentException::class.java) { Records.encode(listOf(entry, entry)) }
         assertThrows(IllegalArgumentException::class.java) { Records.decode("{}".toByteArray()) }
+    }
+    @Test fun phaseOnlyAndPeriodStartWithoutFlowRoundTrip() {
+        val start = entry.copy(flow = Flow.UNKNOWN, symptoms = emptyList(), note = "")
+        val nextPhase = DayEntry(start.date.plusDays(4), Flow.UNKNOWN, phase = CyclePhase.FOLLICULAR)
+        assertEquals(listOf(start, nextPhase), Records.decode(Records.encode(listOf(start, nextPhase))))
+        assertTrue(Records.csv(listOf(start)).toString(Charsets.UTF_8).contains("UNKNOWN"))
     }
     @Test fun cycleDayUsesOnlyExplicitStartsAndCalendarDates() {
         assertNull(Records.cycleDay(listOf(entry.copy(periodStart = false))))

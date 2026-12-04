@@ -6,7 +6,7 @@ import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
 enum class Flow(val label: String, val symbol: String) {
-    NONE("No bleeding", "○"), SPOTTING("Spotting", "·"), LIGHT("Light", "🩸"),
+    UNKNOWN("Not logged", ""), NONE("No bleeding", "○"), SPOTTING("Spotting", "·"), LIGHT("Light", "🩸"),
     MEDIUM("Medium", "🩸"), HEAVY("Heavy", "🩸");
     val isPeriod: Boolean get() = this in listOf(LIGHT, MEDIUM, HEAVY)
 }
@@ -31,7 +31,7 @@ data class DayEntry(
 ) {
     fun validate(today: LocalDate = LocalDate.now(), allowFutureDates: Boolean = false): DayEntry {
         require((allowFutureDates || !date.isAfter(today)) && date.year in 1900..9999) { "Choose a supported date (1900–9999); future dates require developer mode." }
-        require(!periodStart || flow.isPeriod) { "A period start needs light, medium, or heavy bleeding." }
+        require(!periodStart || flow == Flow.UNKNOWN || flow.isPeriod) { "A period start cannot have no bleeding or spotting recorded." }
         require(pain == null || pain in 0..10) { "Pain must be between 0 and 10." }
         require(painDuration == null || (pain != null && pain > 0)) { "Add a pain score before its duration." }
         require(note.length <= 500) { "Keep notes to 500 characters or fewer." }

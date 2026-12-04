@@ -41,6 +41,7 @@ internal fun CalendarScreen(entries: List<DayEntry>, busy: Boolean, periodDays: 
                             reduceMotion: Boolean, edit: (LocalDate) -> Unit) {
     val cellHeight = (60 * LocalDensity.current.fontScale.coerceAtLeast(1f)).dp
     val today = LocalDate.now()
+    val timeline = remember(entries) { PhaseTimeline(entries) }
     val pager = rememberPagerState(initialPage = monthIndex(YearMonth.from(today)), pageCount = { monthCount })
     val scope = rememberCoroutineScope()
     var selectedText by rememberSaveable { mutableStateOf(today.toString()) }
@@ -109,8 +110,9 @@ internal fun CalendarScreen(entries: List<DayEntry>, busy: Boolean, periodDays: 
                                 else {
                                     val date = pageMonth.atDay(day)
                                     val record = entries.find { it.date == date }
+                                    val phase = timeline.phaseOn(date)
                                     val expected = CyclePattern.expected(entries, date, periodDays)
-                                    val description = "${date.format(calendarDateFormat)}, ${record?.flow?.label ?: if (expected) "expected period, not logged" else "not logged"}${record?.phase?.let { ", ${it.label}, self-reported" } ?: ""}"
+                                    val description = "${date.format(calendarDateFormat)}, ${record?.flow?.label ?: if (expected) "expected period, not logged" else "not logged"}${phase?.let { ", ${it.label}, carried from your log" } ?: ""}"
                                     Surface(modifier = Modifier.weight(1f).height(cellHeight).clip(RoundedCornerShape(12.dp))
                                         .combinedClickable(onClick = { selectedText = date.toString() }, onDoubleClick = { returnToday() })
                                         .semantics { contentDescription = description }, shape = RoundedCornerShape(12.dp),
@@ -118,7 +120,7 @@ internal fun CalendarScreen(entries: List<DayEntry>, busy: Boolean, periodDays: 
                                         color = if (record?.flow?.isPeriod == true) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface) {
                                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                                             Text(day.toString(), style = MaterialTheme.typography.bodyMedium)
-                                            Text(record?.phase?.symbol ?: record?.flow?.symbol ?: if (expected) "◇" else " ", fontSize = 16.sp)
+                                            Text(phase?.symbol ?: record?.flow?.symbol?.takeIf(String::isNotEmpty) ?: if (expected) "◇" else " ", fontSize = 16.sp)
                                         }
                                     }
                                 }
@@ -140,15 +142,17 @@ internal fun CalendarScreen(entries: List<DayEntry>, busy: Boolean, periodDays: 
             FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 CyclePhase.entries.forEach { Text(it.display, style = MaterialTheme.typography.bodySmall) }
             }
-            Text("Phase emojis show your own labels.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("A phase carries forward from the day you mark it until the next phase or period start. Bleeding details are separate.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
     val entry = entries.find { it.date == selected }
+    val selectedPhase = timeline.phaseOn(selected)
     Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(selected.format(calendarDateFormat), fontWeight = FontWeight.SemiBold)
-            Text(entry?.let { listOfNotNull(it.flow.label, it.phase?.let { phase -> "${phase.display} · self-reported" },
-                if (it.periodStart) "Period started" else null, it.symptoms.takeIf { symptoms -> symptoms.isNotEmpty() }?.joinToString(", "), it.note.takeIf(String::isNotBlank)).joinToString("\n") }
+            Text(entry?.let { listOfNotNull(it.flow.label.takeUnless { label -> label == Flow.UNKNOWN.label }, selectedPhase?.let { phase -> "${phase.display} · from your log" },
+                if (it.periodStart) "Period started" else null, it.symptoms.takeIf { symptoms -> symptoms.isNotEmpty() }?.joinToString(", "), it.note.takeIf(String::isNotBlank)).ifEmpty { listOf("No daily details logged") }.joinToString("\n") }
+                ?: selectedPhase?.let { "${it.display} · carried from your last phase change. No daily details logged." }
                 ?: "Nothing logged. Select Log this day to add an entry.", style = MaterialTheme.typography.bodyMedium)
         }
     }
