@@ -8,11 +8,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.security.MessageDigest
+
+internal enum class UpdateStage { REVIEW, DOWNLOADING, NEED_PERMISSION, SAVING_COPY, INSTALLING, VERIFYING, COMPLETE, FAILED, RECOVERY }
 
 class TrackerViewModel(application: Application) : AndroidViewModel(application) {
     private var store = LocalStore(application)
@@ -34,9 +37,11 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     var outputKind by mutableStateOf<String?>(null); private set
     var availableUpdate by mutableStateOf<ReleaseUpdate?>(null); private set
     var updateChecking by mutableStateOf(false); private set
-    var updateDownloading by mutableStateOf(false); private set
-    var updateBackupVerified by mutableStateOf(false); private set
-    var readyUpdateApk by mutableStateOf<File?>(null); private set
+    internal var updateStage by mutableStateOf<UpdateStage?>(null); private set
+    var updateDetail by mutableStateOf<String?>(null); private set
+    var portableUpdateBackupSaved by mutableStateOf(false); private set
+    var installRequest by mutableStateOf<File?>(null); private set
+    private var downloadedUpdate: DownloadedUpdate? = null
 
     var developerMode by mutableStateOf(false); private set
     var periodDays by mutableStateOf(prefs.getInt("periodDays", 5)); private set
@@ -56,8 +61,6 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         if (value) { realPeriodDays = periodDays; realCycleDays = cycleDays }
         else { periodDays = realPeriodDays; cycleDays = realCycleDays }
         developerMode = value
-        updateBackupVerified = false
-        readyUpdateApk = null
         preview = null
         exportLabel = if (value) null else prefs.getString("lastExport", null)
         entries = emptyList()
@@ -73,7 +76,6 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             withContext(Dispatchers.IO) { store.saveSnapshot(HistorySnapshot(next, nextCare)) }
             entries = next
             care = nextCare
-            updateBackupVerified = false
             message = "Test history updated. Personal history is unchanged."
         }
     }
@@ -88,20 +90,31 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         busy = true
         viewModelScope.launch {
             try { task() }
+            catch (error: CancellationException) { throw error }
             catch (error: Exception) { message = if (error is IllegalArgumentException) error.message else "Couldn’t complete that action. Existing history was kept. Check storage space and try again." }
             finally { busy = false }
         }
     }
     fun reload() = work {
+        var verifyingUpdate = false
         try {
-            val snapshot = withContext(Dispatchers.IO) { store.loadSnapshot() }
+            val target = withContext(Dispatchers.IO) { store.pendingUpdateTarget() }
+            verifyingUpdate = target != null && installedVersionCode() >= target
+            val snapshot = if (verifyingUpdate) {
+                updateStage = UpdateStage.VERIFYING
+                withContext(Dispatchers.IO) { store.verifyUpdatedHistory() }
+            } else withContext(Dispatchers.IO) { store.loadSnapshot() }
             entries = snapshot.entries
             care = snapshot.care
             hasPrevious = withContext(Dispatchers.IO) { store.hasPrevious() }
             loadError = false
+            if (verifyingUpdate) updateStage = UpdateStage.COMPLETE
+        } catch (error: CancellationException) {
+            throw error
         } catch (_: Exception) {
             loadError = true
-            message = "Couldn’t unlock local history. It has not been replaced. Keep app storage intact and retry."
+            if (verifyingUpdate) updateStage = UpdateStage.RECOVERY
+            else message = "Couldn’t unlock local history. It has not been replaced. Keep app storage intact and retry."
         }
     }
     fun save(entry: DayEntry, earlyConfirmed: Boolean = false, onSaved: () -> Unit = {}) {
@@ -115,7 +128,6 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             val next = (entries.filter { it.date != entry.date } + entry).sortedBy { it.date }
             withContext(Dispatchers.IO) { store.save(next) }
             entries = next
-            updateBackupVerified = false
             message = "Saved on this device."
             onSaved()
         }
@@ -126,16 +138,18 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             val next = entries.filter { it.date != entry.date }
             withContext(Dispatchers.IO) { store.save(next) }
             entries = next
-            updateBackupVerified = false
             message = "Entry deleted. Exported backups are unchanged."
         }
     }
     fun prepareExport(kind: String, password: CharArray = charArrayOf()) {
-        if (busy || loadError || output != null || (kind == "update-backup" && (developerMode || availableUpdate == null))) {
+        if (busy || loadError || output != null || (kind == "update-backup" && (developerMode || updateStage != UpdateStage.REVIEW))) {
             password.fill('\u0000')
             return
         }
-        if (kind == "update-backup") updateBackupVerified = false
+        if (kind == "update-backup") {
+            portableUpdateBackupSaved = false
+            updateDetail = null
+        }
         val snapshot = HistorySnapshot(entries, care)
         work {
             try {
@@ -148,6 +162,11 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                 pendingExportKind = kind
                 pendingUpdateSnapshot = snapshot.takeIf { kind == "update-backup" }
                 outputKind = kind
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                if (kind != "update-backup") throw error
+                updateDetail = "Couldn’t prepare the portable backup. You can retry or proceed with the temporary copy."
             } finally { password.fill('\u0000') }
         }
     }
@@ -174,12 +193,17 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                     }
                 }
                 if (kind == "update-backup") {
-                    updateBackupVerified = backupSnapshot == HistorySnapshot(entries, care)
-                    require(updateBackupVerified) { "Your history changed while saving the backup. Export it again before updating." }
+                    require(backupSnapshot == HistorySnapshot(entries, care)) { "Your history changed while saving the backup." }
+                    portableUpdateBackupSaved = true
                 }
                 exportLabel = java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm"))
                 if (!developerMode) prefs.edit { putString("lastExport", exportLabel) }
-                message = if (kind == "update-backup") "Backup saved and read back successfully. Keep it outside this phone before installing." else "Export saved to your chosen location. Keep a copy outside this device."
+                if (kind != "update-backup") message = "Export saved to your chosen location. Keep a copy outside this device."
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                if (kind != "update-backup") throw error
+                updateDetail = "Couldn’t verify the portable backup. Try another location or proceed with the temporary copy."
             } finally { bytes.fill(0) }
         }
     }
@@ -203,7 +227,6 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             withContext(Dispatchers.IO) { store.restoreSnapshot(next) }
             entries = next.entries
             care = next.care
-            updateBackupVerified = false
             preview = null
             hasPrevious = true
             message = "History restored. Your pre-restore copy is available in Settings."
@@ -215,7 +238,6 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             val snapshot = withContext(Dispatchers.IO) { store.undoRestoreSnapshot() }
             entries = snapshot.entries
             care = snapshot.care
-            updateBackupVerified = false
             hasPrevious = false
             message = "Pre-restore history recovered."
         }
@@ -226,7 +248,6 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             next.validate(developerMode)
             withContext(Dispatchers.IO) { store.saveSnapshot(HistorySnapshot(entries, next)) }
             care = next
-            updateBackupVerified = false
             message = "Care plan saved on this device."
             onSaved()
         }
@@ -237,7 +258,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         saveCare(care.copy(doses = if (status == null) logs else logs + PillLog(plan.id, date, status)))
     }
     fun checkForUpdates(manual: Boolean = false) {
-        if (updateChecking || updateDownloading) return
+        if (updateChecking || updateStage != null) return
         val app = getApplication<Application>()
         val version = app.packageManager.getPackageInfo(app.packageName, 0).versionName ?: return
         val now = System.currentTimeMillis()
@@ -256,7 +277,6 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             try {
                 val response = withContext(Dispatchers.IO) { ReleaseUpdates.fetchLatest() }
                 val latest = ReleaseUpdates.parse(response, version)
-                if (latest?.version != availableUpdate?.version) { readyUpdateApk = null; updateBackupVerified = false }
                 availableUpdate = latest
                 prefs.edit { putString("cachedUpdate", response.takeIf { latest != null }) }
                 if (manual && latest == null) message = "You have the latest published release."
@@ -265,19 +285,112 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             } finally { updateChecking = false }
         }
     }
-    fun downloadUpdate() {
+    fun reviewUpdate() {
+        if (busy || loadError || developerMode || updateChecking || availableUpdate == null || updateStage != null) return
+        updateDetail = null
+        portableUpdateBackupSaved = false
+        updateStage = UpdateStage.REVIEW
+    }
+
+    fun dismissUpdate() {
+        if (busy || updateStage !in setOf(UpdateStage.REVIEW, UpdateStage.FAILED, UpdateStage.COMPLETE, UpdateStage.RECOVERY)) return
+        downloadedUpdate = null
+        updateStage = null
+        updateDetail = null
+    }
+
+    fun proceedWithUpdate() {
         val update = availableUpdate ?: return
-        if (busy || developerMode || !updateBackupVerified || updateDownloading || updateChecking) return
-        updateDownloading = true
-        readyUpdateApk = null
+        if (busy || output != null || updateStage != UpdateStage.REVIEW) return
+        updateDetail = null
+        updateStage = UpdateStage.DOWNLOADING
         viewModelScope.launch {
             try {
-                readyUpdateApk = withContext(Dispatchers.IO) { ReleaseUpdates.downloadAndVerify(getApplication(), update) }
-                message = "Verified APK ready. Android will ask you to approve installation."
+                downloadedUpdate = withContext(Dispatchers.IO) { ReleaseUpdates.downloadAndVerify(getApplication(), update) }
+                if (canInstallUpdates()) prepareUpdateInstallation()
+                else updateStage = UpdateStage.NEED_PERMISSION
+            } catch (error: CancellationException) {
+                throw error
             } catch (error: Exception) {
-                message = if (error is IllegalArgumentException) error.message else "Couldn’t prepare the update. Your app and backup were not changed."
-            } finally { updateDownloading = false }
+                failUpdate(if (error is IllegalArgumentException) error.message.orEmpty() else "Couldn’t download or verify the update. Try again.")
+            }
         }
     }
+
+    fun updatePermissionReturned() {
+        if (updateStage != UpdateStage.NEED_PERMISSION) return
+        if (canInstallUpdates()) prepareUpdateInstallation()
+        else failUpdate("Android needs permission to install this update from Cyclekeep.")
+    }
+
+    private fun prepareUpdateInstallation() {
+        val downloaded = downloadedUpdate ?: return
+        updateStage = UpdateStage.SAVING_COPY
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    check(downloaded.apk.isFile)
+                    store.prepareUpdateCheckpoint(downloaded.versionCode)
+                }
+                updateStage = UpdateStage.INSTALLING
+                installRequest = downloaded.apk
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                failUpdate("Couldn’t prepare a verified temporary backup and APK. Free up space or retry the update.")
+            }
+        }
+    }
+
+    fun installRequestLaunched() { installRequest = null }
+
+    fun updateInstallationReturned() {
+        val downloaded = downloadedUpdate ?: return
+        if (updateStage != UpdateStage.INSTALLING) return
+        if (installedVersionCode() >= downloaded.versionCode) {
+            availableUpdate = null
+            reload()
+        } else {
+            work {
+                withContext(Dispatchers.IO) { store.discardUpdateCheckpoint() }
+                failUpdate("Android didn’t install the update. You can try again.")
+            }
+        }
+    }
+
+    fun failUpdate(detail: String) {
+        downloadedUpdate = null
+        installRequest = null
+        updateDetail = detail
+        updateStage = UpdateStage.FAILED
+    }
+
+    fun recoverAfterUpdate() {
+        if (busy || updateStage != UpdateStage.RECOVERY) return
+        updateStage = UpdateStage.VERIFYING
+        work {
+            try {
+                val snapshot = withContext(Dispatchers.IO) { store.recoverUpdateHistory() }
+                entries = snapshot.entries
+                care = snapshot.care
+                hasPrevious = withContext(Dispatchers.IO) { store.hasPrevious() }
+                loadError = false
+                updateDetail = "Your history was restored from the temporary backup and verified."
+                updateStage = UpdateStage.COMPLETE
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                updateDetail = "Cyclekeep couldn’t recover the temporary backup. Keep app storage intact and try again."
+                updateStage = UpdateStage.RECOVERY
+            }
+        }
+    }
+
+    private fun installedVersionCode(): Long {
+        val app = getApplication<Application>()
+        return app.packageManager.getPackageInfo(app.packageName, 0).longVersionCode
+    }
+
+    private fun canInstallUpdates() = getApplication<Application>().packageManager.canRequestPackageInstalls()
     override fun onCleared() { output?.fill(0); super.onCleared() }
 }

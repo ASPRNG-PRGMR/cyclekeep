@@ -9,6 +9,7 @@ import java.security.MessageDigest
 import javax.net.ssl.HttpsURLConnection
 
 data class ReleaseUpdate(val version: String, val tag: String, val apkUrl: String, val sha256: String, val size: Long)
+data class DownloadedUpdate(val apk: File, val versionCode: Long)
 
 /** Fetches only public release metadata and APKs. No history is sent to GitHub. */
 object ReleaseUpdates {
@@ -87,7 +88,7 @@ object ReleaseUpdates {
         throw IllegalArgumentException("The release download redirected too many times.")
     }
 
-    fun downloadAndVerify(context: Context, update: ReleaseUpdate): File {
+    fun downloadAndVerify(context: Context, update: ReleaseUpdate): DownloadedUpdate {
         val directory = File(context.cacheDir, "updates").apply { mkdirs() }
         val target = File(directory, "cyclekeep-update.apk")
         // The archive parser expects an APK file. Keep it outside the shared directory until verified.
@@ -115,25 +116,27 @@ object ReleaseUpdates {
             require(length == update.size) { "The APK download is incomplete." }
             val actual = digest.digest().joinToString("") { "%02x".format(it) }
             require(actual == update.sha256) { "The APK checksum does not match the release." }
-            require(compatible(context, partial, update.version)) { "This APK does not match the release version, device, or installed app’s signing key." }
+            val versionCode = compatibleVersionCode(context, partial, update.version)
+                ?: throw IllegalArgumentException("This APK does not match the release version, device, or installed app’s signing key.")
             require(partial.renameTo(target)) { "Couldn’t prepare the downloaded APK." }
-            return target
+            return DownloadedUpdate(target, versionCode)
         } finally {
             partial.delete()
         }
     }
 
-    private fun compatible(context: Context, apk: File, version: String): Boolean {
+    private fun compatibleVersionCode(context: Context, apk: File, version: String): Long? {
         val manager = context.packageManager
         val flags = PackageManager.GET_SIGNING_CERTIFICATES
         val installed = manager.getPackageInfo(context.packageName, flags)
-        val downloaded = manager.getPackageArchiveInfo(apk.path, flags) ?: return false
-        val currentSigners = installed.signingInfo?.apkContentsSigners ?: return false
-        val newSigners = downloaded.signingInfo?.apkContentsSigners ?: return false
-        return downloaded.packageName == context.packageName && downloaded.versionName == version &&
+        val downloaded = manager.getPackageArchiveInfo(apk.path, flags) ?: return null
+        val currentSigners = installed.signingInfo?.apkContentsSigners ?: return null
+        val newSigners = downloaded.signingInfo?.apkContentsSigners ?: return null
+        val compatible = downloaded.packageName == context.packageName && downloaded.versionName == version &&
             downloaded.longVersionCode > installed.longVersionCode &&
             (downloaded.applicationInfo?.minSdkVersion ?: Int.MAX_VALUE) <= android.os.Build.VERSION.SDK_INT &&
             currentSigners.size == 1 && newSigners.size == 1 &&
             MessageDigest.isEqual(currentSigners[0].toByteArray(), newSigners[0].toByteArray())
+        return downloaded.longVersionCode.takeIf { compatible }
     }
 }

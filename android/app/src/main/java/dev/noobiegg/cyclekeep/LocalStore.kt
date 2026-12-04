@@ -16,6 +16,8 @@ class LocalStore(context: Context, private val name: String = "history", private
     private companion object { val storageLock = Any() }
     private val file = AtomicFile(File(context.noBackupFilesDir, "$name.enc"))
     private val previous = AtomicFile(File(context.noBackupFilesDir, "$name.before-restore.enc"))
+    private val beforeUpdate = AtomicFile(File(context.noBackupFilesDir, "$name.before-update.enc"))
+    private val updateTarget = AtomicFile(File(context.noBackupFilesDir, "$name.update-target"))
     private val alias = "cyclekeep.$name.v1"
     private val aad = "cyclekeep-local-v1".toByteArray()
 
@@ -72,6 +74,55 @@ class LocalStore(context: Context, private val name: String = "history", private
         previous.delete()
         snapshot
     }
+
+    fun prepareUpdateCheckpoint(targetVersionCode: Long) = synchronized(storageLock) {
+        val snapshot = read(file)
+        write(beforeUpdate, snapshot)
+        check(readUpdateCheckpoint() == snapshot) { "The temporary backup could not be verified." }
+        // Publish the marker only after the encrypted copy has been written and read back.
+        val stream = updateTarget.startWrite()
+        try {
+            stream.write(targetVersionCode.toString().toByteArray(Charsets.US_ASCII))
+            updateTarget.finishWrite(stream)
+        } catch (error: Exception) {
+            updateTarget.failWrite(stream)
+            throw error
+        }
+    }
+
+    fun pendingUpdateTarget(): Long? = synchronized(storageLock) {
+        if (!exists(updateTarget)) null else updateTarget.openRead().use { stream ->
+            stream.readLimited(24).toString(Charsets.US_ASCII).toLong().also { check(it > 0) }
+        }
+    }
+
+    fun verifyUpdatedHistory(): HistorySnapshot = synchronized(storageLock) {
+        val checkpoint = readUpdateCheckpoint()
+        val current = read(file)
+        check(current == checkpoint) { "History differs from the temporary backup." }
+        discardUpdateCheckpoint()
+        current
+    }
+
+    fun recoverUpdateHistory(): HistorySnapshot = synchronized(storageLock) {
+        check(pendingUpdateTarget() != null) { "There is no pending update backup." }
+        val checkpoint = readUpdateCheckpoint()
+        // Keep a readable copy of the current history before the user replaces it.
+        runCatching { read(file) }.getOrNull()?.let { write(previous, it) }
+        write(file, checkpoint)
+        verifyUpdatedHistory()
+    }
+
+    fun discardUpdateCheckpoint() = synchronized(storageLock) {
+        updateTarget.delete()
+        beforeUpdate.delete()
+    }
+
+    private fun readUpdateCheckpoint(): HistorySnapshot {
+        check(exists(beforeUpdate)) { "The temporary backup is missing." }
+        return read(beforeUpdate)
+    }
+
     private fun exists(target: AtomicFile): Boolean = target.baseFile.exists() || File(target.baseFile.path + ".bak").exists()
     fun hasPrevious(): Boolean = synchronized(storageLock) { exists(previous) }
 }

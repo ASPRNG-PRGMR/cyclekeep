@@ -77,4 +77,34 @@ class StorageDeviceTest {
             java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null); deleteEntry("cyclekeep.$name.v1") }
         }
     }
+
+    @Test fun updateCheckpointSurvivesReopenAndKeepsTheCopyOnMismatch() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val name = "test-update-${UUID.randomUUID()}"
+        val store = LocalStore(context, name)
+        val entry = DayEntry(LocalDate.now(), Flow.LIGHT, note = "SYNTHETIC-UPDATE-CHECK")
+        val original = HistorySnapshot(listOf(entry), CareData.samples())
+        try {
+            store.saveSnapshot(original)
+            store.prepareUpdateCheckpoint(42)
+            val reopened = LocalStore(context, name)
+            assertEquals(42L, reopened.pendingUpdateTarget())
+            val changed = original.copy(entries = listOf(entry.copy(note = "Changed after checkpoint")))
+            reopened.saveSnapshot(changed)
+            assertThrows(IllegalStateException::class.java) { reopened.verifyUpdatedHistory() }
+            assertEquals(changed, reopened.loadSnapshot())
+            assertEquals(42L, reopened.pendingUpdateTarget())
+            assertEquals(original, reopened.recoverUpdateHistory())
+            assertNull(reopened.pendingUpdateTarget())
+            assertEquals(changed, reopened.undoRestoreSnapshot())
+
+            reopened.prepareUpdateCheckpoint(43)
+            assertEquals(changed, LocalStore(context, name).verifyUpdatedHistory())
+            assertNull(reopened.pendingUpdateTarget())
+            assertFalse(File(context.noBackupFilesDir, "$name.before-update.enc").exists())
+        } finally {
+            context.noBackupFilesDir.listFiles()?.filter { it.name.startsWith(name) }?.forEach { it.delete() }
+            java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null); deleteEntry("cyclekeep.$name.v1") }
+        }
+    }
 }

@@ -10,7 +10,7 @@ A Kotlin/Jetpack Compose app that keeps health data offline on phones and tablet
 - Encrypted local storage with atomic replacement. The app reports a successful save only after the write completes; an unreadable history is never silently replaced with an empty one.
 - Passphrase-protected portable backups through Android's document picker, validated restore previews, and one encrypted pre-restore copy for undoing a restore.
 - Explicitly confirmed readable CSV export, light/dark/system appearance, reduced motion, and screenshots blocked by default.
-- GitHub release checks on app open, a verified pre-update backup, and a user-approved signed APK install.
+- GitHub release checks on app open, an optional portable backup, an automatic encrypted temporary copy, and a user-approved signed APK install.
 - Adaptive tablet layout and a compact phone layout.
 
 Laptop recovery uses manually exported backup files, with no network setup. There is no watch app, background backup, reminder system, or separate app lock yet. This is an early development build. Use the device screen lock, and keep a portable backup and its passphrase somewhere accessible without this device. Uninstalling or clearing app storage removes local records and the device key.
@@ -28,6 +28,8 @@ In personal mode, a new start within the preferred period duration of an existin
 Mark the first day of a period once; it begins the menstruation label. Mark each later phase change once: 🌱 Follicular, 🌼 Ovulation, or 🍃 Luteal. The calendar and week strip carry the last marked phase through intervening days until the next change or period start, without creating daily records or assuming bleeding. You can revisit any day to add optional flow, pain, symptoms and notes. Selecting **No change** on an edited day removes its explicit phase marker; the previous phase may then carry through. Phases are self-reported labels, not calculated or confirmed phases. Next-period timing is an estimate for personal reference, not contraception. The implementation deliberately avoids inferring ovulation from calendar dates; see [NHS fertility-awareness guidance](https://www.nhs.uk/contraception/methods-of-contraception/natural-family-planning/).
 
 ## Build and install
+
+For a published release, open **Settings → App updates** and choose **Update now**. You can export a portable backup from the update dialog or proceed directly. Cyclekeep downloads and verifies the signed APK, then saves and verifies an encrypted temporary copy before handing off to Android. Reopen Cyclekeep after installation to see the history check. If the live history differs, the app keeps the copy and offers to restore it. The temporary copy stays inside app storage, so keep a portable backup outside the app if you might need to reinstall.
 
 Open this `android/` directory as a project in Android Studio. The project uses AGP 8.13.2, Kotlin 2.2.20, Gradle 8.13, Android SDK 36.1, Build-Tools 36.0.0, and a JDK compatible with Gradle 8.13 (17–24). The minimum Android API level is 29. Dependency versions match the working Sumi setup where practical.
 

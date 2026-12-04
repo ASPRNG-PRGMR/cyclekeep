@@ -1,9 +1,7 @@
 package dev.noobiegg.cyclekeep
 
 import android.app.DatePickerDialog
-import android.content.Intent
 import android.net.Uri
-import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -66,11 +64,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.core.content.FileProvider
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
-import kotlinx.coroutines.launch
 
 private val dayFormat = DateTimeFormatter.ofPattern("d MMM yyyy")
 private val fullDateFormat = DateTimeFormatter.ofPattern("EEEE, d MMMM")
@@ -79,8 +75,6 @@ private data class ScreenDestination(val tab: Int, val careOpen: Boolean)
 
 @Composable
 fun TrackerApp(model: TrackerViewModel) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var careOpen by rememberSaveable { mutableStateOf(false) }
     var editing by remember { mutableStateOf<LocalDate?>(null) }
@@ -143,26 +137,8 @@ fun TrackerApp(model: TrackerViewModel) {
                                 0 -> TodayScreen(model, { editing = it }, { tab = 1 }, { deleteTarget = it }, { careOpen = true })
                                 1 -> CalendarScreen(model.entries, model.busy, model.periodDays, model.developerMode, model.reduceMotion) { editing = it }
                                 2 -> HistoryScreen(model.entries, model.busy) { editing = it }
-                                3 -> DataScreen(model, { passwordMode = "export" }, { import.launch(arrayOf("*/*")) }, { csvConfirm = true }, { undoConfirm = true }, { careOpen = true },
-                                    { passwordMode = "update" }, {
-                                        val apk = model.readyUpdateApk
-                                        if (apk == null || !apk.exists() || !model.updateBackupVerified || model.busy) {
-                                            scope.launch { snackbar.showSnackbar("Prepare a verified backup and download the update first.") }
-                                        } else {
-                                            try {
-                                                if (!context.packageManager.canRequestPackageInstalls()) {
-                                                    val appUri = Uri.fromParts("package", context.packageName, null)
-                                                    context.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, appUri))
-                                                } else {
-                                                    val uri = FileProvider.getUriForFile(context, "${context.packageName}.updates", apk)
-                                                    context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
-                                                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
-                                                }
-                                            } catch (_: Exception) {
-                                                scope.launch { snackbar.showSnackbar("Couldn’t open Android’s installer. Your backup and current app are unchanged.") }
-                                            }
-                                        }
-                                    })
+                                3 -> DataScreen(model, { passwordMode = "export" }, { import.launch(arrayOf("*/*")) },
+                                    { csvConfirm = true }, { undoConfirm = true }, { careOpen = true })
                             }
                         }
                     }
@@ -183,7 +159,6 @@ fun TrackerApp(model: TrackerViewModel) {
     passwordMode?.let { mode ->
         PasswordDialog(mode != "import", onDismiss = { passwordMode = null; importUri = null }) { passphrase ->
             if (mode == "export") model.prepareExport("backup", passphrase)
-            else if (mode == "update") model.prepareExport("update-backup", passphrase)
             else importUri?.let { model.readBackup(it, passphrase) } ?: passphrase.fill('\u0000')
             passwordMode = null
             importUri = null
@@ -196,9 +171,10 @@ fun TrackerApp(model: TrackerViewModel) {
     }
     if (csvConfirm) ConfirmDialog("Export a readable CSV?", "Anyone with this file can read your dates, pain, symptoms, and notes. CSV contains daily logs only, not pill plans or appointments. Use an encrypted backup to restore your history.", "Export CSV", { csvConfirm = false }, { model.prepareExport("csv"); csvConfirm = false })
     if (undoConfirm) ConfirmDialog("Recover pre-restore history?", "This replaces all daily entries and care plans currently on this device, including changes made since the last restore, with the copy kept before that restore.", "Recover previous history", { undoConfirm = false }, { model.undoRestore(); undoConfirm = false })
-    model.availableUpdate?.takeIf { it.version != dismissedUpdateVersion && !showingSettings && !model.developerMode && !model.loadError &&
+    UpdateDialog(model)
+    model.availableUpdate?.takeIf { it.version != dismissedUpdateVersion && !showingSettings && !model.developerMode && !model.loadError && model.updateStage == null &&
         passwordMode == null && model.preview == null && !csvConfirm && !undoConfirm && editing == null && deleteTarget == null }?.let { update ->
-        ConfirmDialog("Cyclekeep v${update.version} is available", "Open Settings to export and verify a portable backup before downloading the signed update. Android will ask before installing it.", "Review update",
+        ConfirmDialog("Cyclekeep v${update.version} is available", "Open Settings to review the update and your backup options.", "Review update",
             { dismissedUpdateVersion = update.version }, { dismissedUpdateVersion = update.version; tab = 3; careOpen = false })
     }
 }
@@ -410,10 +386,9 @@ private fun HistoryScreen(entries: List<DayEntry>, busy: Boolean, edit: (LocalDa
 }
 
 @Composable
-private fun DataScreen(model: TrackerViewModel, backup: () -> Unit, restore: () -> Unit, csv: () -> Unit, undo: () -> Unit, care: () -> Unit,
-                       updateBackup: () -> Unit, installUpdate: () -> Unit) {
+private fun DataScreen(model: TrackerViewModel, backup: () -> Unit, restore: () -> Unit, csv: () -> Unit, undo: () -> Unit, care: () -> Unit) {
     PageTitle("Settings", "Make Cyclekeep yours")
-    AppUpdateCard(model, updateBackup, installUpdate)
+    AppUpdateCard(model)
     InfoCard("${model.entries.size} entries on this device", "Stored locally with a device-held encryption key. No account or analytics. Update checks contact GitHub; no history is sent. A separate app lock is not included yet; use your device screen lock.")
     Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface) {
         Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -464,15 +439,11 @@ private fun DataScreen(model: TrackerViewModel, backup: () -> Unit, restore: () 
 }
 
 @Composable
-private fun AppUpdateCard(model: TrackerViewModel, exportBackup: () -> Unit, installUpdate: () -> Unit) {
+private fun AppUpdateCard(model: TrackerViewModel) {
     val update = model.availableUpdate
-    val readyToInstall = model.updateBackupVerified && model.readyUpdateApk?.isFile == true
     val label = when {
         model.updateChecking -> "Checking…"
-        model.updateDownloading -> "Downloading…"
         update == null -> "Check for updates"
-        readyToInstall -> "Install update"
-        model.updateBackupVerified -> "Download update"
         else -> "Update now"
     }
     Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface) {
@@ -480,23 +451,14 @@ private fun AppUpdateCard(model: TrackerViewModel, exportBackup: () -> Unit, ins
             Text("App updates", style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Serif)
             val detail = when {
                 update == null -> "Cyclekeep checks GitHub for releases when you open the app, at most once a day."
-                model.developerMode -> "Exit developer mode to back up your personal history and update."
-                readyToInstall -> "Android will ask you to approve the update. If Android asks you to allow installs from Cyclekeep, return here and tap Install update again."
-                model.updateBackupVerified -> "Your backup is verified. Keep the file and any passphrase so you can restore after a reinstall."
-                else -> "Save and verify a portable backup of your history before downloading the update."
+                model.developerMode -> "Exit developer mode to update Cyclekeep."
+                else -> "Review the update and backup options."
             }
             if (update != null) Text("Cyclekeep v${update.version} is available", style = MaterialTheme.typography.titleMedium)
             Text(detail, style = MaterialTheme.typography.bodyMedium)
             Button(
-                onClick = {
-                    when {
-                        update == null -> model.checkForUpdates(manual = true)
-                        readyToInstall -> installUpdate()
-                        model.updateBackupVerified -> model.downloadUpdate()
-                        else -> exportBackup()
-                    }
-                },
-                enabled = !model.updateChecking && !model.updateDownloading &&
+                onClick = { if (update == null) model.checkForUpdates(manual = true) else model.reviewUpdate() },
+                enabled = !model.updateChecking && model.updateStage == null &&
                     (update == null || (!model.busy && !model.developerMode)),
             ) { Text(label) }
         }
