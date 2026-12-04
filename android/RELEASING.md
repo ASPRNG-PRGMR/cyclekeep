@@ -2,7 +2,7 @@
 
 Public APKs use a dedicated release signing key and are not debuggable. Keep the same key for all updates to `dev.noobiegg.cyclekeep`.
 
-v0.2.0 release certificate SHA-256: `fe803cbda07df65ffad4be4409892d7bf42105fb63e3ec378eb785aa401e51e2`.
+Release certificate SHA-256 (v0.2.0 onward): `fe803cbda07df65ffad4be4409892d7bf42105fb63e3ec378eb785aa401e51e2`.
 
 The signing directory defaults to `$XDG_DATA_HOME/cyclekeep/signing` (or `$HOME/.local/share/cyclekeep/signing`). Override it with `CYCLEKEEP_SIGNING_DIR`. It contains `release.p12`, with alias `cyclekeep-release`, and a `password` file containing the keystore/key password. The directory should have mode 700 and both files mode 600. These files are local credentials, never release assets or repository files. Keep a secure independent copy of the directory; losing the key prevents signing compatible updates.
 

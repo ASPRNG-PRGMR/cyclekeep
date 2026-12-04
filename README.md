@@ -2,15 +2,15 @@
 
 A private period tracker that keeps your history on your own devices, with a recoverable copy on your laptop.
 
-**Status: native Android development build, v0.2.** Cyclekeep now has an offline Android app for phones and tablets in [`android/`](android/README.md). The earlier Python browser prototype remains available for interface exploration. Galaxy Watch 4 support is still planned. Laptop recovery uses manually exported files.
+**Status: native Android public preview, v0.2.1.** Cyclekeep has an offline Android app for phones and tablets in [`android/`](android/README.md). The earlier Python browser prototype remains available for interface exploration. Galaxy Watch 4 support is still planned. Laptop recovery uses manually exported files.
 
 ## Download
 
-[Download v0.2.0, the first public preview](https://github.com/ASPRNG-PRGMR/cyclekeep/releases/tag/v0.2.0). Android 10 or newer is required. The release page includes the signed APK, checksums, features and migration instructions for existing development builds.
+[Download v0.2.1](https://github.com/ASPRNG-PRGMR/cyclekeep/releases/tag/v0.2.1). Android 10 or newer is required. The release page includes the signed APK and checksums. Existing v0.2.0 release installations update in place.
 
 ## Android app
 
-The first version includes daily logging, explicit period-start dates, an emoji calendar, history, Sumi-inspired navigation, encrypted local storage, backup/restore with optional passphrase protection, and optional readable CSV export. It starts empty, offers next-period estimates after four completed recorded cycles, and makes no phase or ovulation predictions. Pattern preferences and an isolated developer sandbox are available in Settings. There is no network permission, account, or automatic cloud backup; a separate app lock is not included.
+The app includes dated period starts and phase changes, an emoji calendar, optional daily bleeding and notes, history, Sumi-inspired navigation, encrypted local storage, backup/restore with optional passphrase protection, and optional readable CSV export. Mark a phase once and the calendar carries it forward until the next change; bleeding on intervening days is not assumed. It starts empty, offers next-period estimates after four completed recorded cycles, and makes no phase or ovulation predictions. Pattern preferences and an isolated developer sandbox are available in Settings. There is no network permission, account, or automatic cloud backup; a separate app lock is not included.
 
 Build and install on the authorised wireless ADB device:
 
