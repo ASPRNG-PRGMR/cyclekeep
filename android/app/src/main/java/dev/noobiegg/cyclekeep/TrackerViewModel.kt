@@ -19,7 +19,8 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     var busy by mutableStateOf(true); private set
     var loadError by mutableStateOf(false); private set
     var message by mutableStateOf<String?>(null); private set
-    var preview by mutableStateOf<List<DayEntry>?>(null); private set
+    var care by mutableStateOf(CareData()); private set
+    var preview by mutableStateOf<HistorySnapshot?>(null); private set
     var hasPrevious by mutableStateOf(false); private set
     var theme by mutableStateOf(prefs.getString("theme", "System") ?: "System"); private set
     var reduceMotion by mutableStateOf(prefs.getBoolean("reduceMotion", false)); private set
@@ -49,6 +50,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         preview = null
         exportLabel = if (value) null else prefs.getString("lastExport", null)
         entries = emptyList()
+        care = CareData()
         store = LocalStore(getApplication(), if (value) "developer-history" else "history", allowFutureDates = value)
         reload()
     }
@@ -56,8 +58,10 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         if (!developerMode || busy || loadError) return
         work {
             val next = if (empty) emptyList() else CyclePattern.samples()
-            withContext(Dispatchers.IO) { store.save(next) }
+            val nextCare = if (empty) CareData() else CareData.samples()
+            withContext(Dispatchers.IO) { store.saveSnapshot(HistorySnapshot(next, nextCare)) }
             entries = next
+            care = nextCare
             message = "Test history updated. Personal history is unchanged."
         }
     }
@@ -78,7 +82,9 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     }
     fun reload() = work {
         try {
-            entries = withContext(Dispatchers.IO) { store.load() }
+            val snapshot = withContext(Dispatchers.IO) { store.loadSnapshot() }
+            entries = snapshot.entries
+            care = snapshot.care
             hasPrevious = withContext(Dispatchers.IO) { store.hasPrevious() }
             loadError = false
         } catch (_: Exception) {
@@ -116,7 +122,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             try {
                 output = withContext(Dispatchers.Default) {
                     if (kind == "csv") Records.csv(entries) else {
-                        val plain = Records.encode(entries, allowFutureDates = developerMode)
+                        val plain = Records.encode(entries, allowFutureDates = developerMode, care = care)
                         try { BackupCrypto.encrypt(plain, password) } finally { plain.fill(0) }
                     }
                 }
@@ -149,7 +155,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                     val bytes = getApplication<Application>().contentResolver.openInputStream(uri)?.use { it.readLimited(BackupCrypto.MAX_FILE_BYTES + 1) }
                         ?: throw IllegalArgumentException("Couldn’t open that backup.")
                     val plain = BackupCrypto.decrypt(bytes, password)
-                    try { Records.decode(plain, allowFutureDates = developerMode) } finally { plain.fill(0) }
+                    try { Records.decodeSnapshot(plain, allowFutureDates = developerMode) } finally { plain.fill(0) }
                 }
             } finally { password.fill('\u0000') }
         }
@@ -158,8 +164,9 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         if (busy || loadError) return
         val next = preview ?: return
         work {
-            withContext(Dispatchers.IO) { store.restore(next) }
-            entries = next
+            withContext(Dispatchers.IO) { store.restoreSnapshot(next) }
+            entries = next.entries
+            care = next.care
             preview = null
             hasPrevious = true
             message = "History restored. Your pre-restore copy is available in Settings."
@@ -168,10 +175,27 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     fun undoRestore() {
         if (busy || loadError) return
         work {
-            entries = withContext(Dispatchers.IO) { store.undoRestore() }
+            val snapshot = withContext(Dispatchers.IO) { store.undoRestoreSnapshot() }
+            entries = snapshot.entries
+            care = snapshot.care
             hasPrevious = false
             message = "Pre-restore history recovered."
         }
+    }
+    fun saveCare(next: CareData, onSaved: () -> Unit = {}) {
+        if (busy || loadError) return
+        work {
+            next.validate(developerMode)
+            withContext(Dispatchers.IO) { store.saveSnapshot(HistorySnapshot(entries, next)) }
+            care = next
+            message = "Care plan saved on this device."
+            onSaved()
+        }
+    }
+    fun logDose(plan: PillPlan, date: java.time.LocalDate, status: DoseStatus?) {
+        if (!developerMode && date > java.time.LocalDate.now()) return
+        val logs = care.doses.filterNot { it.planId == plan.id && it.date == date }
+        saveCare(care.copy(doses = if (status == null) logs else logs + PillLog(plan.id, date, status)))
     }
     override fun onCleared() { output?.fill(0); super.onCleared() }
 }

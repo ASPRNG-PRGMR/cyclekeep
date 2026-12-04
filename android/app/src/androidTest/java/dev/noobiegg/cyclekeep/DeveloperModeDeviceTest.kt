@@ -15,7 +15,7 @@ import java.time.LocalDate
 /** All mutations use the developer store; never edits personal history. */
 class DeveloperModeDeviceTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
-    private fun ready(model: TrackerViewModel) { compose.waitUntil(10000) { !model.busy }; compose.waitForIdle() }
+    private fun ready(model: TrackerViewModel) { compose.waitUntil(10000) { !model.busy }; compose.waitUntil(10000) { model.message == null }; compose.waitForIdle() }
     private fun screenshot(name: String) {
         compose.waitForIdle()
         compose.runOnUiThread { compose.activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
@@ -42,7 +42,7 @@ class DeveloperModeDeviceTest {
             assertTrue(model.entries.any { it.date == LocalDate.now() && it.periodStart })
             compose.onNodeWithText("TEST").assertIsDisplayed()
             screenshot("developer-today")
-            compose.onNodeWithText("Phase, symptoms & note").performScrollTo().performClick()
+            compose.onNodeWithText("Pain, phase, symptoms & note").performScrollTo().performClick()
             compose.onNodeWithText("A small note (optional)").performScrollTo().performTextReplacement("INLINE SANDBOX CHECK")
             compose.onNodeWithText("Save today").performScrollTo().performClick()
             ready(model)

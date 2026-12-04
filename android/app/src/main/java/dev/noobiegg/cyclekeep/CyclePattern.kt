@@ -33,7 +33,9 @@ object CyclePattern {
             val date = start.plusDays(day.toLong())
             if (date > today) null else DayEntry(date,
                 listOf(Flow.MEDIUM, Flow.HEAVY, Flow.LIGHT, Flow.LIGHT, Flow.SPOTTING, Flow.NONE).getOrElse(day) { Flow.NONE },
-                day == 0, if (day == 0) symptomOptions else emptyList(), "Developer sample", when (day) { in 0..3 -> CyclePhase.MENSTRUATION; 7 -> CyclePhase.FOLLICULAR; 14 -> CyclePhase.OVULATION; 21 -> CyclePhase.LUTEAL; else -> null })
+                day == 0, if (day == 0) symptomOptions else emptyList(), "Developer sample", when (day) { in 0..3 -> CyclePhase.MENSTRUATION; 7 -> CyclePhase.FOLLICULAR; 14 -> CyclePhase.OVULATION; 21 -> CyclePhase.LUTEAL; else -> null },
+                pain = if (day == 0) 2 + cycle else if (day == 5) 0 else null,
+                painDuration = if (day == 0) PainDuration.entries[cycle % PainDuration.entries.size] else null)
         }
     }.sortedBy { it.date }
 }

@@ -22,7 +22,7 @@ class RecordFlowDeviceTest {
         try {
             compose.onNodeWithText("Medium", useUnmergedTree = true).performClick()
             compose.onNodeWithContentDescription("Period started this day").performClick()
-            compose.onNodeWithText("Phase, symptoms & note").performScrollTo().performClick()
+            compose.onNodeWithText("Pain, phase, symptoms & note").performScrollTo().performClick()
             compose.onNodeWithText("A small note (optional)").performScrollTo().performTextInput("SYNTHETIC UI CHECK")
             compose.onNodeWithText("Save today").performScrollTo().performClick()
             compose.waitUntil(5000) { store.load().size == 1 }
@@ -32,7 +32,7 @@ class RecordFlowDeviceTest {
             compose.onNodeWithText("Light", useUnmergedTree = true).performClick()
             compose.onNodeWithText("Save today").performScrollTo().performClick()
             compose.waitUntil(5000) { store.load().single().flow == Flow.LIGHT }
-            compose.onNodeWithText("Phase, symptoms & note").performScrollTo().performClick()
+            compose.onNodeWithText("Pain, phase, symptoms & note").performScrollTo().performClick()
             compose.onNodeWithText("Delete entry").performScrollTo().performClick()
             compose.onNode(hasText("Delete entry") and hasAnyAncestor(isDialog())).performClick()
             compose.waitUntil(5000) { store.load().isEmpty() }

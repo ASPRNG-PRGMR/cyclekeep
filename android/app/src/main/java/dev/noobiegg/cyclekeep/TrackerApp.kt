@@ -59,6 +59,7 @@ private val fullDateFormat = DateTimeFormatter.ofPattern("EEEE, d MMMM")
 @Composable
 fun TrackerApp(model: TrackerViewModel) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    var careOpen by rememberSaveable { mutableStateOf(false) }
     var editing by remember { mutableStateOf<LocalDate?>(null) }
     var deleteTarget by remember { mutableStateOf<DayEntry?>(null) }
     var passwordMode by remember { mutableStateOf<String?>(null) }
@@ -80,11 +81,11 @@ fun TrackerApp(model: TrackerViewModel) {
     LaunchedEffect(model.message) {
         model.message?.let { snackbar.showSnackbar(it); model.consumeMessage() }
     }
-    BackHandler(enabled = tab != 0 && editing == null) { tab = 0 }
+    BackHandler(enabled = (tab != 0 || careOpen) && editing == null) { if (careOpen) careOpen = false else tab = 0 }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbar) },
-        bottomBar = { BubbleNavigation(tab, model.reduceMotion) { tab = it } },
+        bottomBar = { BubbleNavigation(tab, model.reduceMotion) { tab = it; careOpen = false } },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 960.dp).fillMaxWidth().padding(horizontal = 16.dp)) {
@@ -107,13 +108,13 @@ fun TrackerApp(model: TrackerViewModel) {
                     InfoCard("Your history needs attention", "Local history could not be opened. It has not been replaced. Keep app storage intact; clearing it would remove the only local copy.")
                     Button(onClick = model::reload, enabled = !model.busy) { Text("Try again") }
                 } else {
-                    key(tab) {
+                    key(tab, careOpen, model.developerMode) {
                         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                            when (tab) {
-                                0 -> TodayScreen(model, { editing = it }, { tab = 1 }, { deleteTarget = it })
+                            if (careOpen) CareScreen(model) { careOpen = false } else when (tab) {
+                                0 -> TodayScreen(model, { editing = it }, { tab = 1 }, { deleteTarget = it }, { careOpen = true })
                                 1 -> CalendarScreen(model.entries, model.busy, model.periodDays, model.developerMode, model.reduceMotion) { editing = it }
                                 2 -> HistoryScreen(model.entries, model.busy) { editing = it }
-                                3 -> DataScreen(model, { passwordMode = "export" }, { import.launch(arrayOf("*/*")) }, { csvConfirm = true }, { undoConfirm = true })
+                                3 -> DataScreen(model, { passwordMode = "export" }, { import.launch(arrayOf("*/*")) }, { csvConfirm = true }, { undoConfirm = true }, { careOpen = true })
                             }
                         }
                     }
@@ -139,12 +140,13 @@ fun TrackerApp(model: TrackerViewModel) {
             importUri = null
         }
     }
-    model.preview?.let { records ->
-        val range = if (records.isEmpty()) "This backup is empty." else "${records.first().date.format(dayFormat)} to ${records.last().date.format(dayFormat)}."
-        ConfirmDialog("Review your backup", "${records.size} entries. $range\n\nReplace the ${model.entries.size} entries on this device? An encrypted pre-restore copy will be kept here so you can undo this restore.", "Replace history", model::dismissPreview, model::restore, !model.busy)
+    model.preview?.let { snapshot ->
+        val records = snapshot.entries
+        val range = if (records.isEmpty()) "No daily entries in this backup." else "${records.first().date.format(dayFormat)} to ${records.last().date.format(dayFormat)}."
+        ConfirmDialog("Review your backup", "${records.size} daily entries, ${snapshot.care.plans.size} pill plans, ${snapshot.care.doses.size} pill logs and ${snapshot.care.appointments.size} appointments. $range\n\nReplace all daily entries and care plans on this device? Older backups have no care plans, so restoring one clears current plans. An encrypted pre-restore copy will be kept here so you can undo this restore.", "Replace history", model::dismissPreview, model::restore, !model.busy)
     }
-    if (csvConfirm) ConfirmDialog("Export a readable CSV?", "Anyone with this file can read your dates, symptoms, and notes. CSV is for viewing, not full recovery. Use an encrypted backup to restore your history.", "Export CSV", { csvConfirm = false }, { model.prepareExport("csv"); csvConfirm = false })
-    if (undoConfirm) ConfirmDialog("Recover pre-restore history?", "This replaces all entries currently on this device, including changes made since the last restore, with the copy kept before that restore.", "Recover previous history", { undoConfirm = false }, { model.undoRestore(); undoConfirm = false })
+    if (csvConfirm) ConfirmDialog("Export a readable CSV?", "Anyone with this file can read your dates, pain, symptoms, and notes. CSV contains daily logs only, not pill plans or appointments. Use an encrypted backup to restore your history.", "Export CSV", { csvConfirm = false }, { model.prepareExport("csv"); csvConfirm = false })
+    if (undoConfirm) ConfirmDialog("Recover pre-restore history?", "This replaces all daily entries and care plans currently on this device, including changes made since the last restore, with the copy kept before that restore.", "Recover previous history", { undoConfirm = false }, { model.undoRestore(); undoConfirm = false })
 }
 
 @Composable
@@ -157,7 +159,7 @@ private fun PageTitle(title: String, eyebrow: String, subtitle: String? = null) 
 }
 
 @Composable
-private fun TodayScreen(model: TrackerViewModel, edit: (LocalDate) -> Unit, calendar: () -> Unit, delete: (DayEntry) -> Unit) {
+private fun TodayScreen(model: TrackerViewModel, edit: (LocalDate) -> Unit, calendar: () -> Unit, delete: (DayEntry) -> Unit, care: () -> Unit) {
     val today = LocalDate.now()
     val existing = model.entries.find { it.date == today }
     PageTitle("Today", today.format(fullDateFormat))
@@ -170,12 +172,14 @@ private fun TodayScreen(model: TrackerViewModel, edit: (LocalDate) -> Unit, cale
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         if (maxWidth >= 700.dp) Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                CycleCard(model.entries.filter { it.date <= today }, Modifier.fillMaxWidth(), compact = true)
+                CareSummary(model, care)
+            CycleCard(model.entries.filter { it.date <= today }, Modifier.fillMaxWidth(), compact = true)
                 TodayActions(model.entries, today, model.busy, edit, calendar, model.developerMode)
             }
             Column(Modifier.weight(1f)) { editor() }
         } else Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
             editor()
+            CareSummary(model, care)
             CycleCard(model.entries.filter { it.date <= today }, Modifier.fillMaxWidth(), compact = true)
             TodayActions(model.entries, today, model.busy, edit, calendar, model.developerMode)
         }
@@ -270,13 +274,15 @@ private fun HistoryScreen(entries: List<DayEntry>, busy: Boolean, edit: (LocalDa
     var flowName by rememberSaveable { mutableStateOf<String?>(null) }
     var phaseName by rememberSaveable { mutableStateOf<String?>(null) }
     var startsOnly by rememberSaveable { mutableStateOf(false) }
-    val filtered = entries.filter { matchesHistory(it, query, flowName?.let(Flow::valueOf), phaseName?.let(CyclePhase::valueOf), startsOnly) }
+    var painOnly by rememberSaveable { mutableStateOf(false) }
+    val filtered = entries.filter { matchesHistory(it, query, flowName?.let(Flow::valueOf), phaseName?.let(CyclePhase::valueOf), startsOnly) && (!painOnly || (it.pain ?: 0) > 0) }
     OutlinedTextField(query, onValueChange = { query = it }, label = { Text("Search notes or symptoms") }, singleLine = true, modifier = Modifier.fillMaxWidth())
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         HistoryFilterMenu(flowName?.let { Flow.valueOf(it).label } ?: "All flow", listOf("All flow" to null) + Flow.entries.map { it.label to it.name }) { flowName = it }
         HistoryFilterMenu(phaseName?.let { CyclePhase.valueOf(it).display } ?: "All phases", listOf("All phases" to null) + CyclePhase.entries.map { it.display to it.name }) { phaseName = it }
         FilterChip(modifier = Modifier.heightIn(min = 48.dp), selected = startsOnly, onClick = { startsOnly = !startsOnly }, label = { Text("Period starts") })
-        if (query.isNotBlank() || flowName != null || phaseName != null || startsOnly) TextButton(onClick = { query = ""; flowName = null; phaseName = null; startsOnly = false }) { Text("Clear filters") }
+        FilterChip(modifier = Modifier.heightIn(min = 48.dp), selected = painOnly, onClick = { painOnly = !painOnly }, label = { Text("With pain") })
+        if (query.isNotBlank() || flowName != null || phaseName != null || startsOnly || painOnly) TextButton(onClick = { query = ""; flowName = null; phaseName = null; startsOnly = false; painOnly = false }) { Text("Clear filters") }
     }
     Text("${filtered.size} of ${entries.size} days", style = MaterialTheme.typography.labelMedium)
     if (filtered.isEmpty() && entries.isNotEmpty()) InfoCard("No matching days", "Try another filter or clear filters to see all entries.")
@@ -292,6 +298,7 @@ private fun HistoryScreen(entries: List<DayEntry>, busy: Boolean, edit: (LocalDa
                         entry.phase?.let { Text(it.display, style = MaterialTheme.typography.labelMedium) }
                         if (entry.periodStart) Text("Period started", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                         if (entry.symptoms.isNotEmpty()) Text(entry.symptoms.joinToString(", "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        entry.pain?.let { Text("Pain $it/10" + (entry.painDuration?.let { duration -> " · ${duration.label}" } ?: ""), style = MaterialTheme.typography.bodyMedium) }
                         if (entry.note.isNotBlank()) Text(entry.note, style = MaterialTheme.typography.bodyMedium)
                     }
                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
@@ -302,13 +309,13 @@ private fun HistoryScreen(entries: List<DayEntry>, busy: Boolean, edit: (LocalDa
 }
 
 @Composable
-private fun DataScreen(model: TrackerViewModel, backup: () -> Unit, restore: () -> Unit, csv: () -> Unit, undo: () -> Unit) {
+private fun DataScreen(model: TrackerViewModel, backup: () -> Unit, restore: () -> Unit, csv: () -> Unit, undo: () -> Unit, care: () -> Unit) {
     PageTitle("Settings", "Make Cyclekeep yours")
     InfoCard("${model.entries.size} entries on this device", "Stored locally with a device-held encryption key. No account, analytics, or network access. A separate app lock is not included yet; use your device screen lock.")
     Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface) {
         Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text("Keep a second copy", style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Serif)
-            Text("Restore your backup on another device. Password protection is optional; keep the passphrase if you choose one.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Export daily logs, pill plans and appointments to a file. Copy it to your laptop or another safe location, then restore it on a replacement phone. Password protection is optional.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Button(onClick = backup, enabled = !model.busy, modifier = Modifier.fillMaxWidth()) { Text("Export encrypted backup") }
             OutlinedButton(onClick = restore, enabled = !model.busy, modifier = Modifier.fillMaxWidth()) { Text("Restore encrypted backup") }
             TextButton(onClick = csv, enabled = !model.busy) { Text("Export readable CSV") }
@@ -346,11 +353,12 @@ private fun DataScreen(model: TrackerViewModel, backup: () -> Unit, restore: () 
                 (CyclePhase.entries.map { it.display } + listOf("· Spotting", "○ No bleeding")).forEach {
                     Text(it, fontSize = 20.sp)
                 }
-                Text("Phase labels are selectable in each day’s log, not calculated phases. Try all flow levels, symptoms, themes, calendar edits and backup recovery here.", style = MaterialTheme.typography.bodySmall)
+                Text("Phase labels are selectable in each day’s log, not calculated phases. Samples include pain, a pill plan and an appointment. Try symptoms, themes, calendar edits and backup recovery here.", style = MaterialTheme.typography.bodySmall)
             }
         }
     }
-    Text("Cyclekeep · private, on this device\nFor personal reference, not diagnosis or contraception. Laptop and watch sync are still planned.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    OutlinedButton(onClick = care, modifier = Modifier.fillMaxWidth()) { Text("Care & plans") }
+    Text("Cyclekeep · private, on this device\nFor personal reference, not diagnosis or contraception. Keep a backup file outside your phone. A watch companion is planned.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable
@@ -430,6 +438,8 @@ private fun EntryDialog(initialDate: LocalDate, existing: DayEntry?, busy: Boole
     var detailsExpanded by rememberSaveable { mutableStateOf(!inline) }
     var earlyConfirmed by remember { mutableStateOf(false) }
     var phase by remember { mutableStateOf(existing?.phase) }
+    var pain by remember { mutableStateOf(existing?.pain) }
+    var painDuration by remember { mutableStateOf(existing?.painDuration) }
     var flow by remember { mutableStateOf(existing?.flow ?: Flow.NONE) }
     var started by remember { mutableStateOf(existing?.periodStart ?: false) }
     var symptoms by remember { mutableStateOf(existing?.symptoms ?: emptyList()) }
@@ -448,9 +458,10 @@ private fun EntryDialog(initialDate: LocalDate, existing: DayEntry?, busy: Boole
                     } else Text("Period already started ${conflict.format(dayFormat)}. Log bleeding here, or edit that original start to correct its date.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
                 }
                 if (inline) OutlinedButton(onClick = { detailsExpanded = !detailsExpanded }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                    Text(if (detailsExpanded) "Hide optional details" else "Phase, symptoms & note")
+                    Text(if (detailsExpanded) "Hide optional details" else "Pain, phase, symptoms & note")
                 }
                 if (detailsExpanded) {
+                PainInput(pain, painDuration) { score, duration -> pain = score; painDuration = duration }
                 Text("Cycle phase · optional", style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(modifier = Modifier.heightIn(min = 48.dp), selected = phase == null, onClick = { phase = null }, label = { Text("Unspecified") })
@@ -470,7 +481,7 @@ private fun EntryDialog(initialDate: LocalDate, existing: DayEntry?, busy: Boole
             }
         }
     val saveButton: @Composable () -> Unit = {
-        Button(modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), onClick = { onSave(DayEntry(initialDate, flow, started, symptoms, note.trim(), phase), earlyConfirmed) }, enabled = !busy && (!started || !early || earlyConfirmed)) {
+        Button(modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), onClick = { onSave(DayEntry(initialDate, flow, started, symptoms, note.trim(), phase, pain, painDuration), earlyConfirmed) }, enabled = !busy && (!started || !early || earlyConfirmed)) {
             Text(if (inline) "Save today" else "Save entry")
         }
     }
