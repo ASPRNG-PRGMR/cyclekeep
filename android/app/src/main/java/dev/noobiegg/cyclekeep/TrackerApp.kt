@@ -23,6 +23,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -31,7 +33,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -45,12 +46,13 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.hideFromAccessibility
@@ -71,12 +73,18 @@ import java.time.format.DateTimeFormatter
 private val dayFormat = DateTimeFormatter.ofPattern("d MMM yyyy")
 private val fullDateFormat = DateTimeFormatter.ofPattern("EEEE, d MMMM")
 
-private data class ScreenDestination(val tab: Int, val careOpen: Boolean)
+private enum class TrackerTab(val label: String) {
+    Today("Today"),
+    Cycles("Cycles"),
+    History("History"),
+    Care("Care"),
+    Settings("Settings"),
+}
 
 @Composable
 fun TrackerApp(model: TrackerViewModel) {
-    var tab by rememberSaveable { mutableIntStateOf(0) }
-    var careOpen by rememberSaveable { mutableStateOf(false) }
+    var tab by key("trackerTab") { rememberSaveable { mutableStateOf(TrackerTab.Today) } }
+    var careReturnTab by key("careReturnTab") { rememberSaveable { mutableStateOf(TrackerTab.Today) } }
     var editing by remember { mutableStateOf<LocalDate?>(null) }
     var deleteTarget by remember { mutableStateOf<DayEntry?>(null) }
     var passwordMode by remember { mutableStateOf<String?>(null) }
@@ -84,7 +92,7 @@ fun TrackerApp(model: TrackerViewModel) {
     var csvConfirm by remember { mutableStateOf(false) }
     var undoConfirm by remember { mutableStateOf(false) }
     var dismissedUpdateVersion by rememberSaveable { mutableStateOf<String?>(null) }
-    val showingSettings = tab == 3 && !careOpen && !model.loadError
+    val showingSettings = tab == TrackerTab.Settings && !model.loadError
     val snackbar = remember { SnackbarHostState() }
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { model.writeExport(it) }
     val csv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { model.writeExport(it) }
@@ -104,11 +112,18 @@ fun TrackerApp(model: TrackerViewModel) {
     LaunchedEffect(showingSettings, model.availableUpdate?.version) {
         if (showingSettings) model.availableUpdate?.let { dismissedUpdateVersion = it.version }
     }
-    BackHandler(enabled = (tab != 0 || careOpen) && editing == null) { if (careOpen) careOpen = false else tab = 0 }
+    BackHandler(enabled = tab != TrackerTab.Today && editing == null) {
+        tab = if (tab == TrackerTab.Care) careReturnTab else TrackerTab.Today
+    }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbar) },
-        bottomBar = { BubbleNavigation(tab, model.reduceMotion) { tab = it; careOpen = false } },
+        bottomBar = {
+            BubbleNavigation(tab, model.reduceMotion) { selected ->
+                if (selected == TrackerTab.Care && tab != selected) careReturnTab = TrackerTab.Today
+                tab = selected
+            }
+        },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 960.dp).fillMaxWidth().padding(horizontal = 16.dp)) {
@@ -132,13 +147,15 @@ fun TrackerApp(model: TrackerViewModel) {
                     Button(onClick = model::reload, enabled = !model.busy) { Text("Try again") }
                 } else {
                     key(model.developerMode) {
-                        ScreenTransition(ScreenDestination(tab, careOpen), model.reduceMotion) { screen ->
-                            if (screen.careOpen) CareScreen(model) { careOpen = false } else when (screen.tab) {
-                                0 -> TodayScreen(model, { editing = it }, { tab = 1 }, { deleteTarget = it }, { careOpen = true })
-                                1 -> CalendarScreen(model.entries, model.busy, model.periodDays, model.developerMode, model.reduceMotion) { editing = it }
-                                2 -> HistoryScreen(model.entries, model.busy) { editing = it }
-                                3 -> DataScreen(model, { passwordMode = "export" }, { import.launch(arrayOf("*/*")) },
-                                    { csvConfirm = true }, { undoConfirm = true }, { careOpen = true })
+                        ScreenTransition(tab, model.reduceMotion) { screen ->
+                            when (screen) {
+                                TrackerTab.Today -> TodayScreen(model, { editing = it }, { tab = TrackerTab.Cycles }, { deleteTarget = it },
+                                    { careReturnTab = screen; tab = TrackerTab.Care })
+                                TrackerTab.Cycles -> CalendarScreen(model.entries, model.busy, model.periodDays, model.developerMode, model.reduceMotion) { editing = it }
+                                TrackerTab.History -> HistoryScreen(model.entries, model.busy) { editing = it }
+                                TrackerTab.Care -> CareScreen(model) { tab = careReturnTab }
+                                TrackerTab.Settings -> DataScreen(model, { passwordMode = "export" }, { import.launch(arrayOf("*/*")) },
+                                    { csvConfirm = true }, { undoConfirm = true }, { careReturnTab = screen; tab = TrackerTab.Care })
                             }
                         }
                     }
@@ -175,15 +192,15 @@ fun TrackerApp(model: TrackerViewModel) {
     model.availableUpdate?.takeIf { it.version != dismissedUpdateVersion && !showingSettings && !model.developerMode && !model.loadError && model.updateStage == null &&
         passwordMode == null && model.preview == null && !csvConfirm && !undoConfirm && editing == null && deleteTarget == null }?.let { update ->
         ConfirmDialog("Cyclekeep v${update.version} is available", "Open Settings to review the update and your backup options.", "Review update",
-            { dismissedUpdateVersion = update.version }, { dismissedUpdateVersion = update.version; tab = 3; careOpen = false })
+            { dismissedUpdateVersion = update.version }, { dismissedUpdateVersion = update.version; tab = TrackerTab.Settings })
     }
 }
 
 @Composable
 private fun ScreenTransition(
-    destination: ScreenDestination,
+    destination: TrackerTab,
     reduceMotion: Boolean,
-    content: @Composable (ScreenDestination) -> Unit,
+    content: @Composable (TrackerTab) -> Unit,
 ) {
     val enterOffset = with(LocalDensity.current) { 12.dp.roundToPx() }
     val exitOffset = with(LocalDensity.current) { 4.dp.roundToPx() }
@@ -196,11 +213,7 @@ private fun ScreenTransition(
             if (reduceMotion) {
                 (EnterTransition.None togetherWith ExitTransition.None).using(null)
             } else {
-                val direction = when {
-                    targetState.tab != initialState.tab -> targetState.tab.compareTo(initialState.tab)
-                    targetState.careOpen -> 1
-                    else -> -1
-                } * layoutSign
+                val direction = targetState.compareTo(initialState) * layoutSign
                 val enter = fadeIn(tween(185, delayMillis = 40, easing = LinearOutSlowInEasing)) +
                     slideInHorizontally(tween(225, easing = LinearOutSlowInEasing)) { direction * enterOffset }
                 val exit = fadeOut(tween(110, easing = LinearEasing)) +
@@ -497,28 +510,41 @@ private fun InfoCard(title: String, body: String) {
 }
 
 @Composable
-private fun BubbleNavigation(selected: Int, reduceMotion: Boolean, select: (Int) -> Unit) {
-    val labels = listOf("Today", "Cycles", "History", "Settings")
-    val icons = listOf(Icons.Default.Home, Icons.Default.DateRange, Icons.AutoMirrored.Filled.List, Icons.Default.Settings)
+private fun BubbleNavigation(selected: TrackerTab, reduceMotion: Boolean, select: (TrackerTab) -> Unit) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
         Box(Modifier.fillMaxWidth().navigationBarsPadding(), contentAlignment = Alignment.Center) {
             BoxWithConstraints(Modifier.widthIn(max = 660.dp).fillMaxWidth().height((70 + 20 * LocalDensity.current.fontScale).dp)) {
-                val width = 66.dp
-                val x by animateDpAsState(maxWidth / 4 * (selected + 0.5f) - width / 2,
+                val tabWidth = maxWidth / TrackerTab.entries.size
+                val width = minOf(66.dp, tabWidth)
+                val x by animateDpAsState(tabWidth * (selected.ordinal + 0.5f) - width / 2,
                     animationSpec = if (reduceMotion) snap() else spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow), label = "navigation bubble")
                 Box(Modifier.offset { IntOffset(x.roundToPx(), 7.dp.roundToPx()) }.size(width, 38.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.primaryContainer))
-                Row(Modifier.fillMaxSize()) {
-                    labels.forEachIndexed { index, label ->
+                Row(Modifier.fillMaxSize().selectableGroup()) {
+                    TrackerTab.entries.forEach { tab ->
                         val interaction = remember { MutableInteractionSource() }
-                        val scale by animateFloatAsState(if (selected == index) 1.12f else 1f, if (reduceMotion) snap() else spring(dampingRatio = Spring.DampingRatioMediumBouncy), label = "nav icon")
-                        val tint by animateColorAsState(if (selected == index) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, if (reduceMotion) snap() else tween(200), label = "nav tint")
-                        Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(14.dp)).clickable(interactionSource = interaction, indication = null) { select(index) }.pressScale(interaction, reduceMotion).padding(top = 15.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(11.dp)) {
-                            if (index == 2) Canvas(Modifier.size(22.dp).scale(scale)) {
-                                drawCircle(tint, size.minDimension * 0.42f, style = Stroke(2.dp.toPx()))
-                                drawLine(tint, center, Offset(center.x, size.height * 0.24f), 2.dp.toPx(), StrokeCap.Round)
-                                drawLine(tint, center, Offset(size.width * 0.70f, size.height * 0.60f), 2.dp.toPx(), StrokeCap.Round)
-                            } else Icon(icons[index], contentDescription = null, tint = tint, modifier = Modifier.size(22.dp).scale(scale))
-                            Text(label, color = tint, style = MaterialTheme.typography.labelMedium)
+                        val active = selected == tab
+                        val scale by animateFloatAsState(if (active) 1.12f else 1f, if (reduceMotion) snap() else spring(dampingRatio = Spring.DampingRatioMediumBouncy), label = "nav icon")
+                        val tint by animateColorAsState(if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, if (reduceMotion) snap() else tween(200), label = "nav tint")
+                        Column(
+                            Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(14.dp))
+                                .selectable(active, interaction, indication = null, role = Role.Tab) { select(tab) }
+                                .pressScale(interaction, reduceMotion).padding(top = 15.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(11.dp),
+                        ) {
+                            val iconModifier = Modifier.size(22.dp).scale(scale)
+                            when (tab) {
+                                TrackerTab.Today -> Icon(Icons.Default.Home, null, iconModifier, tint)
+                                TrackerTab.Cycles -> Icon(Icons.Default.DateRange, null, iconModifier, tint)
+                                TrackerTab.History -> Canvas(iconModifier) {
+                                    drawCircle(tint, size.minDimension * 0.42f, style = Stroke(2.dp.toPx()))
+                                    drawLine(tint, center, Offset(center.x, size.height * 0.24f), 2.dp.toPx(), StrokeCap.Round)
+                                    drawLine(tint, center, Offset(size.width * 0.70f, size.height * 0.60f), 2.dp.toPx(), StrokeCap.Round)
+                                }
+                                TrackerTab.Care -> Icon(painterResource(R.drawable.ic_care), null, iconModifier, tint)
+                                TrackerTab.Settings -> Icon(Icons.Default.Settings, null, iconModifier, tint)
+                            }
+                            Text(tab.label, color = tint, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
                         }
                     }
                 }
