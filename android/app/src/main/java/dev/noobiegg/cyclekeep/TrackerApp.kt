@@ -149,11 +149,10 @@ fun TrackerApp(model: TrackerViewModel) {
                     key(model.developerMode) {
                         ScreenTransition(tab, model.reduceMotion) { screen ->
                             when (screen) {
-                                TrackerTab.Today -> TodayScreen(model, { editing = it }, { tab = TrackerTab.Cycles }, { deleteTarget = it },
-                                    { careReturnTab = screen; tab = TrackerTab.Care })
+                                TrackerTab.Today -> TodayScreen(model, { editing = it }, { tab = TrackerTab.Cycles }, { deleteTarget = it })
                                 TrackerTab.Cycles -> CalendarScreen(model.entries, model.busy, model.periodDays, model.developerMode, model.reduceMotion) { editing = it }
                                 TrackerTab.History -> HistoryScreen(model.entries, model.busy) { editing = it }
-                                TrackerTab.Care -> CareScreen(model) { tab = careReturnTab }
+                                TrackerTab.Care -> CareScreen(model)
                                 TrackerTab.Settings -> DataScreen(model, { passwordMode = "export" }, { import.launch(arrayOf("*/*")) },
                                     { csvConfirm = true }, { undoConfirm = true }, { careReturnTab = screen; tab = TrackerTab.Care })
                             }
@@ -247,7 +246,7 @@ private fun PageTitle(title: String, eyebrow: String, subtitle: String? = null) 
 }
 
 @Composable
-private fun TodayScreen(model: TrackerViewModel, edit: (LocalDate) -> Unit, calendar: () -> Unit, delete: (DayEntry) -> Unit, care: () -> Unit) {
+private fun TodayScreen(model: TrackerViewModel, edit: (LocalDate) -> Unit, calendar: () -> Unit, delete: (DayEntry) -> Unit) {
     val today = LocalDate.now()
     val existing = model.entries.find { it.date == today }
     PageTitle("Today", today.format(fullDateFormat))
@@ -260,14 +259,12 @@ private fun TodayScreen(model: TrackerViewModel, edit: (LocalDate) -> Unit, cale
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         if (maxWidth >= 700.dp) Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                CareSummary(model, care)
-            CycleCard(model.entries.filter { it.date <= today }, Modifier.fillMaxWidth(), compact = true)
+                CycleCard(model.entries.filter { it.date <= today }, Modifier.fillMaxWidth(), compact = true)
                 TodayActions(model.entries, today, model.busy, edit, calendar, model.developerMode)
             }
             Column(Modifier.weight(1f)) { editor() }
         } else Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
             editor()
-            CareSummary(model, care)
             CycleCard(model.entries.filter { it.date <= today }, Modifier.fillMaxWidth(), compact = true)
             TodayActions(model.entries, today, model.busy, edit, calendar, model.developerMode)
         }

@@ -31,7 +31,7 @@ internal fun CareCard(title: String, content: @Composable ColumnScope.() -> Unit
 }
 
 @Composable
-internal fun CareSummary(model: TrackerViewModel, open: () -> Unit) {
+private fun CareSummary(model: TrackerViewModel) {
     val today = LocalDate.now()
     val due = model.care.plans.filter { it.due(today) }
     val recorded = due.count { plan -> model.care.doses.any { it.planId == plan.id && it.date == today } }
@@ -39,13 +39,12 @@ internal fun CareSummary(model: TrackerViewModel, open: () -> Unit) {
     CareCard("A little care, day by day") {
         Text(if (due.isEmpty()) "Pill checklists, appointments and simple care guides, in one place." else "${due.size - recorded} of ${due.size} pill check-ins left today.")
         visit?.let { Text("Next visit · ${it.date.format(careDateFormat)} at ${it.time.format(careTimeFormat)}", style = MaterialTheme.typography.bodyMedium) }
-        OutlinedButton(onClick = open, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Care & plans") }
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun CareScreen(model: TrackerViewModel, back: () -> Unit) {
+internal fun CareScreen(model: TrackerViewModel) {
     var section by rememberSaveable { mutableIntStateOf(0) }
     var dateText by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
     val date = LocalDate.parse(dateText)
@@ -55,7 +54,6 @@ internal fun CareScreen(model: TrackerViewModel, back: () -> Unit) {
     var addVisit by remember { mutableStateOf(false) }
     var deletePlan by remember { mutableStateOf<PillPlan?>(null) }
     var deleteVisit by remember { mutableStateOf<Appointment?>(null) }
-    TextButton(onClick = back) { Text("‹ Back") }
     Text("Care & plans", style = MaterialTheme.typography.headlineMedium)
     Text("Your pace. Your notes. Saved privately on this device.")
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -63,6 +61,7 @@ internal fun CareScreen(model: TrackerViewModel, back: () -> Unit) {
             FilterChip(selected = section == index, onClick = { section = index }, label = { Text(title) }, modifier = Modifier.heightIn(min = 48.dp))
         }
     }
+    CareSummary(model)
     when (section) {
         0 -> {
             DateButton("Checklist day", date, { dateText = it.toString() }, pastOnly = !model.developerMode)

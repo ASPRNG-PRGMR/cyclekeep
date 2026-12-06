@@ -34,6 +34,8 @@ class NavigationDeviceTest {
         compose.runOnUiThread { model.setScreenshots(true) }
         try {
             compose.onNodeWithText("How are you today?").assertExists()
+            compose.onNodeWithText("Care & plans").assertDoesNotExist()
+            compose.onNodeWithText("A little care, day by day").assertDoesNotExist()
             screenshot("today")
             compose.onNodeWithText("Medium", useUnmergedTree = true).performClick()
             compose.onNodeWithText("Period started this day").assertIsDisplayed()
@@ -47,9 +49,12 @@ class NavigationDeviceTest {
             compose.onNodeWithText("A history that stays.").assertIsDisplayed()
             compose.onNodeWithText("Care").performClick().assertIsSelected()
             compose.onNodeWithText("Care & plans").assertIsDisplayed()
-            compose.onNodeWithText("Add pill plan").assertIsDisplayed()
-            compose.onNodeWithText("🩺 Visits").performClick()
-            compose.onNodeWithText("Add appointment").assertIsDisplayed()
+            compose.onNodeWithText("‹ Back").assertDoesNotExist()
+            compose.onNodeWithText("A little care, day by day").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Add pill plan").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("🩺 Visits").performScrollTo().performClick()
+            compose.onNodeWithText("Add appointment").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Care & plans").performScrollTo()
             screenshot("care")
             compose.onNodeWithText("Settings", useUnmergedTree = true).performClick()
             compose.onNodeWithText("Export encrypted backup").performScrollTo().assertIsDisplayed()
@@ -60,8 +65,8 @@ class NavigationDeviceTest {
             compose.onNodeWithText("Cancel").performClick()
             compose.onNodeWithText("Care & plans").performScrollTo().performClick()
             compose.onNodeWithText("Care").assertIsSelected()
-            compose.onNodeWithText("Add pill plan").assertIsDisplayed()
-            compose.onNodeWithText("‹ Back").performClick()
+            compose.onNodeWithText("Add pill plan").performScrollTo().assertIsDisplayed()
+            compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
             compose.onNodeWithText("App updates").assertIsDisplayed()
         } finally {
             compose.runOnUiThread { model.setScreenshots(false) }

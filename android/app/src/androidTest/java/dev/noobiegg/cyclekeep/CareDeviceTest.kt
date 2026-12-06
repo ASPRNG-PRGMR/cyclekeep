@@ -47,7 +47,7 @@ class CareDeviceTest {
             ready(model)
             assertEquals(8, model.entries.single().pain)
             assertEquals(PainDuration.ONGOING, model.entries.single().painDuration)
-            tap("Care & plans")
+            compose.onNodeWithText("Care").performClick()
             tap("Add pill plan")
             compose.onNodeWithText("Pill name").performTextInput("Test prescription")
             // Invalid dates/times must not silently become a different valid time.
@@ -122,7 +122,7 @@ class CareDeviceTest {
                 }
             }
             compose.waitForIdle()
-            tap("Care & plans")
+            compose.onNodeWithText("Care").performClick()
             capture("pills-large-text")
             tap("Taken")
             ready(model)
