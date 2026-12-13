@@ -52,6 +52,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -75,6 +76,10 @@ import java.time.format.DateTimeFormatter
 
 private val dayFormat = DateTimeFormatter.ofPattern("d MMM yyyy")
 private val fullDateFormat = DateTimeFormatter.ofPattern("EEEE, d MMMM")
+private val phonePreviewWidth = 431.dp
+private val phonePreviewHeight = 934.dp
+private val phonePreviewStatusBar = 36.7.dp
+private val phonePreviewNavigationBar = 15.2.dp
 
 private enum class TrackerTab(val label: String) {
     Today("Today"),
@@ -86,21 +91,42 @@ private enum class TrackerTab(val label: String) {
 
 @Composable
 fun TrackerApp(model: TrackerViewModel) {
-    val smallestWidth = LocalConfiguration.current.smallestScreenWidthDp
-    // Keep a phone-width column in landscape, too. Scale layout and text together.
-    val phoneWidth = 432.dp
-    val tablet = smallestWidth >= 600
-    val baseScale = if (tablet) smallestWidth / phoneWidth.value else 1f
-    val scale = baseScale * (model.displayZoom / 100f)
+    val tablet = LocalConfiguration.current.smallestScreenWidthDp >= 600
     val density = LocalDensity.current
-    val displayDensity = if (scale == 1f) density else Density(density.density * scale, density.fontScale)
+    // Fit the S24 FE viewport in both dimensions so tablet previews show the same part of the page.
+    val baseScale = if (tablet) {
+        val window = LocalWindowInfo.current.containerSize
+        with(density) {
+            minOf(window.width / phonePreviewWidth.toPx(), window.height / phonePreviewHeight.toPx())
+        }
+    } else {
+        1f
+    }
+    val zoom = model.displayZoom / 100f
+    val scale = baseScale * zoom
+    val fontScale = if (tablet) 1f else density.fontScale
+    val displayDensity = if (scale == 1f && fontScale == density.fontScale) density else
+        Density(density.density * scale, fontScale)
+    val previewPadding = if (tablet) {
+        // The tablet's system bars occupy less of the window than the phone's.
+        val extraTop = with(density) { phonePreviewStatusBar.toPx() * baseScale } -
+            WindowInsets.statusBars.getTop(density)
+        val extraBottom = with(density) { phonePreviewNavigationBar.toPx() * baseScale } -
+            WindowInsets.navigationBars.getBottom(density)
+        with(displayDensity) {
+            PaddingValues(top = extraTop.coerceAtLeast(0f).toDp(), bottom = extraBottom.coerceAtLeast(0f).toDp())
+        }
+    } else {
+        PaddingValues()
+    }
     CompositionLocalProvider(LocalDensity provides displayDensity) {
-        TrackerContent(model, if (tablet) phoneWidth else 960.dp)
+        // Zoom the UI within the preview while keeping its physical width fixed.
+        TrackerContent(model, if (tablet) phonePreviewWidth / zoom else 960.dp, previewPadding)
     }
 }
 
 @Composable
-private fun TrackerContent(model: TrackerViewModel, contentWidth: Dp) {
+private fun TrackerContent(model: TrackerViewModel, contentWidth: Dp, previewPadding: PaddingValues) {
     var tab by key("trackerTab") { rememberSaveable { mutableStateOf(TrackerTab.Today) } }
     var careReturnTab by key("careReturnTab") { rememberSaveable { mutableStateOf(TrackerTab.Today) } }
     var editing by remember { mutableStateOf<LocalDate?>(null) }
@@ -137,13 +163,16 @@ private fun TrackerContent(model: TrackerViewModel, contentWidth: Dp) {
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
-            BubbleNavigation(tab, model.reduceMotion, barWidth = minOf(contentWidth, 660.dp)) { selected ->
+            BubbleNavigation(
+                tab, model.reduceMotion, barWidth = minOf(contentWidth, 660.dp),
+                bottomPadding = previewPadding.calculateBottomPadding(),
+            ) { selected ->
                 if (selected == TrackerTab.Care && tab != selected) careReturnTab = TrackerTab.Today
                 tab = selected
             }
         },
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
+        Box(Modifier.fillMaxSize().padding(padding).padding(top = previewPadding.calculateTopPadding()), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = contentWidth).fillMaxWidth().padding(horizontal = 16.dp)) {
                 Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Surface(color = MaterialTheme.colorScheme.primary, shape = RoundedCornerShape(12.dp)) {
@@ -422,11 +451,11 @@ private fun DataScreen(model: TrackerViewModel, backup: () -> Unit, restore: () 
     Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface) {
         Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text("Make it yours", style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Serif)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("System", "Light", "Dark").forEach { choice -> FilterChip(modifier = Modifier.heightIn(min = 48.dp), selected = model.theme == choice, onClick = { model.chooseTheme(choice) }, label = { Text(choice) }) }
             }
             Text("Display zoom", style = MaterialTheme.typography.titleSmall)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 displayZoomOptions.forEach { percent ->
                     FilterChip(
                         selected = model.displayZoom == percent,
@@ -526,9 +555,9 @@ private fun InfoCard(title: String, body: String) {
 }
 
 @Composable
-private fun BubbleNavigation(selected: TrackerTab, reduceMotion: Boolean, barWidth: Dp, select: (TrackerTab) -> Unit) {
+private fun BubbleNavigation(selected: TrackerTab, reduceMotion: Boolean, barWidth: Dp, bottomPadding: Dp, select: (TrackerTab) -> Unit) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
-        Box(Modifier.fillMaxWidth().navigationBarsPadding(), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = bottomPadding), contentAlignment = Alignment.Center) {
             BoxWithConstraints(Modifier.widthIn(max = barWidth).fillMaxWidth().height((70 + 20 * LocalDensity.current.fontScale).dp)) {
                 val tabWidth = maxWidth / TrackerTab.entries.size
                 val width = minOf(66.dp, tabWidth)
