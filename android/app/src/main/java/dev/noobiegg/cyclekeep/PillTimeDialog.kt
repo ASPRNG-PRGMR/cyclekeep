@@ -38,10 +38,7 @@ internal fun PillTimeDialog(
 ) {
     val prefs = LocalContext.current.getSharedPreferences("appearance", 0)
     var use24Hour by rememberSaveable { mutableStateOf(prefs.getBoolean("pillClock24Hour", true)) }
-    var seedMinute by rememberSaveable { mutableIntStateOf(initial.hour * 60 + initial.minute) }
-    val clock = key(use24Hour) {
-        rememberTimePickerState(seedMinute / 60, seedMinute % 60, is24Hour = use24Hour)
-    }
+    val clock = rememberTimePickerState(initial.hour, initial.minute, is24Hour = false)
     var typing by rememberSaveable { mutableStateOf(false) }
     var typedTime by rememberSaveable { mutableStateOf(initial.format(timeFormat)) }
     val entryFormat = if (use24Hour) timeFormat.withResolverStyle(ResolverStyle.STRICT) else amPmFormat
@@ -60,9 +57,8 @@ internal fun PillTimeDialog(
                 Text("Pill time", Modifier.weight(1f))
                 TextButton(enabled = selection != null, onClick = {
                     selection?.let {
-                        seedMinute = it.hour * 60 + it.minute
-                        typing = false
                         use24Hour = !use24Hour
+                        if (typing) typedTime = it.format(if (use24Hour) timeFormat else amPmFormat)
                         prefs.edit().putBoolean("pillClock24Hour", use24Hour).apply()
                     }
                 }) { Text(if (use24Hour) "Use 12-hour format" else "Use 24-hour format") }
@@ -89,16 +85,17 @@ internal fun PillTimeDialog(
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         val time = LocalTime.of(clock.hour, clock.minute)
+                        val readout = time.format(if (use24Hour) timeFormat else amPmFormat)
                         Text(when (time) {
-                            LocalTime.MIDNIGHT -> "12:00 AM · Midnight"
-                            LocalTime.NOON -> "12:00 PM · Noon"
-                            else -> time.format(amPmFormat)
-                        }, style = MaterialTheme.typography.titleMedium)
+                            LocalTime.MIDNIGHT -> "$readout · Midnight"
+                            LocalTime.NOON -> "$readout · Noon"
+                            else -> readout
+                        }, style = MaterialTheme.typography.headlineMedium)
                         Text("Choose the hour, then the minutes.")
                         BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            // The Material dial needs 256 dp. Keep it visible in narrow windows at high zoom.
+                            // Allow room for the dial and AM/PM controls. Keep it visible in narrow windows at high zoom.
                             val density = LocalDensity.current
-                            val dialScale = (maxWidth / (if (use24Hour) 256.dp else 328.dp)).coerceAtMost(1f)
+                            val dialScale = (maxWidth / 328.dp).coerceAtMost(1f)
                             val dialDensity = if (dialScale == 1f) density else
                                 Density(density.density * dialScale, density.fontScale)
                             CompositionLocalProvider(LocalDensity provides dialDensity) {

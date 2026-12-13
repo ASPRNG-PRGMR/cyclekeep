@@ -52,7 +52,7 @@ class CareDeviceTest {
             tap("Add pill plan")
             compose.onNodeWithText("Pill name").performTextInput("Test prescription")
             tap("Pill time · 09:00")
-            compose.onNodeWithContentDescription("10 hours").performClick()
+            compose.onNodeWithContentDescription("10 o'clock").performClick()
             compose.onNodeWithContentDescription("Select minutes").performClick()
             compose.onNodeWithContentDescription("30 minutes").performClick()
             compose.onNodeWithText("Set time").performClick()
