@@ -57,7 +57,7 @@ class CareDeviceTest {
             compose.onNodeWithContentDescription("30 minutes").performClick()
             compose.onNodeWithText("Set time").performClick()
             tap("Pill time · 10:30")
-            compose.onNodeWithText("Type time").performClick()
+            compose.onNodeWithText("Enter with keyboard").performClick()
             compose.onNodeWithText("Time (24-hour HH:mm)").performTextReplacement("24:00")
             compose.onNodeWithText("Set time").assertIsNotEnabled()
             compose.onNodeWithText("Time (24-hour HH:mm)").performTextReplacement("09:30")
