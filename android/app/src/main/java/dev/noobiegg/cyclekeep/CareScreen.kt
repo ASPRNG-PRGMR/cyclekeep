@@ -111,7 +111,7 @@ internal fun CareScreen(model: TrackerViewModel) {
         }
         2 -> CareGuide()
     }
-    if (addPlan || editingPlan != null) PillPlanDialog(editingPlan, model.busy, { addPlan = false; editingPlan = null }) { next ->
+    if (addPlan || editingPlan != null) PillPlanDialog(editingPlan, model.busy, model.reduceMotion, { addPlan = false; editingPlan = null }) { next ->
         model.saveCare(model.care.copy(plans = model.care.plans.filterNot { it.id == next.id } + next)) { addPlan = false; editingPlan = null }
     }
     if (addVisit || editingVisit != null) AppointmentDialog(editingVisit, model.busy, { addVisit = false; editingVisit = null }) { next ->
@@ -142,11 +142,12 @@ private fun DateButton(label: String, date: LocalDate, change: (LocalDate) -> Un
 }
 
 @Composable
-private fun PillPlanDialog(existing: PillPlan?, busy: Boolean, dismiss: () -> Unit, save: (PillPlan) -> Unit) {
+private fun PillPlanDialog(existing: PillPlan?, busy: Boolean, reduceMotion: Boolean, dismiss: () -> Unit, save: (PillPlan) -> Unit) {
     var name by remember { mutableStateOf(existing?.name ?: "") }
     var start by remember { mutableStateOf(existing?.start ?: LocalDate.now()) }
     var end by remember { mutableStateOf(existing?.end ?: LocalDate.now()) }
-    var time by remember { mutableStateOf(existing?.time?.format(careTimeFormat) ?: "09:00") }
+    var time by remember { mutableStateOf(existing?.time ?: LocalTime.of(9, 0)) }
+    var pickingTime by rememberSaveable { mutableStateOf(false) }
     var taking by remember { mutableStateOf(existing?.takingDays?.toString() ?: "1") }
     var breaks by remember { mutableStateOf(existing?.breakDays?.toString() ?: "0") }
     var note by remember { mutableStateOf(existing?.instructions ?: "") }
@@ -157,7 +158,10 @@ private fun PillPlanDialog(existing: PillPlan?, busy: Boolean, dismiss: () -> Un
             OutlinedTextField(name, { if (it.length <= 80) name = it }, label = { Text("Pill name") }, modifier = Modifier.fillMaxWidth())
             DateButton("Start", start, { start = it })
             DateButton("End (inclusive)", end, { end = it })
-            OutlinedTextField(time, { time = it.take(5) }, label = { Text("Time (24-hour HH:mm)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedButton(
+                onClick = { pickingTime = true },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            ) { Text("Pill time · ${time.format(careTimeFormat)}") }
             OutlinedTextField(taking, { taking = it.take(3) }, label = { Text("Taking days per repeat") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
             OutlinedTextField(breaks, { breaks = it.take(3) }, label = { Text("Break days per repeat") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), supportingText = { Text("0 means daily, with no planned breaks.") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(note, { if (it.length <= 500) note = it }, label = { Text("Prescribed instructions (optional)") }, modifier = Modifier.fillMaxWidth())
@@ -167,10 +171,14 @@ private fun PillPlanDialog(existing: PillPlan?, busy: Boolean, dismiss: () -> Un
     }, confirmButton = { Button(enabled = !busy, onClick = {
         try {
             val next = PillPlan(id = existing?.id ?: java.util.UUID.randomUUID().toString(), name = name.trim(), start = start, end = end,
-                time = LocalTime.parse(time), takingDays = taking.toInt(), breakDays = breaks.toInt(), instructions = note.trim())
+                time = time, takingDays = taking.toInt(), breakDays = breaks.toInt(), instructions = note.trim())
             next.validate(); save(next)
-        } catch (_: Exception) { error = "Check the name, date order, HH:mm time, taking days (1–365) and break days (0–365)." }
+        } catch (_: Exception) { error = "Check the name, date order, taking days (1–365) and break days (0–365)." }
     }) { Text("Save plan") } }, dismissButton = { TextButton(onClick = dismiss, enabled = !busy) { Text("Cancel") } })
+    if (pickingTime) PillTimeDialog(time, reduceMotion, dismiss = { pickingTime = false }) {
+        time = it
+        pickingTime = false
+    }
 }
 
 @Composable

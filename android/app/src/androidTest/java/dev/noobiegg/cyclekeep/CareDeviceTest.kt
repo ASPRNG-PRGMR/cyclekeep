@@ -16,6 +16,7 @@ import org.junit.Rule
 import org.junit.Test
 import java.io.File
 import java.time.LocalDate
+import java.time.LocalTime
 
 class CareDeviceTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
@@ -41,7 +42,7 @@ class CareDeviceTest {
             compose.runOnUiThread { model.loadSamples(empty = true); model.chooseTheme("Light") }
             ready(model)
             tap("Pain, symptoms & note")
-            tap("8")
+            compose.onNode(hasText("8") and isSelectable()).performScrollTo().performClick()
             tap("More than a day")
             tap("Save today")
             ready(model)
@@ -50,15 +51,21 @@ class CareDeviceTest {
             compose.onNodeWithText("Care").performClick()
             tap("Add pill plan")
             compose.onNodeWithText("Pill name").performTextInput("Test prescription")
-            // Invalid dates/times must not silently become a different valid time.
-            compose.onNodeWithText("Time (24-hour HH:mm)").performScrollTo().performTextReplacement("24:00")
-            compose.onNodeWithText("Save plan").performClick()
-            compose.waitForIdle()
-            assertTrue(model.care.plans.isEmpty())
-            compose.onNodeWithText("Time (24-hour HH:mm)").performScrollTo().performTextReplacement("09:30")
+            tap("Pill time · 09:00")
+            compose.onNodeWithContentDescription("10 hours").performClick()
+            compose.onNodeWithContentDescription("Select minutes").performClick()
+            compose.onNodeWithContentDescription("30 minutes").performClick()
+            compose.onNodeWithText("Set time").performClick()
+            tap("Pill time · 10:30")
+            compose.onNodeWithText("Type time").performClick()
+            compose.onNodeWithText("Time (24-hour HH:mm)").performTextReplacement("24:00")
+            compose.onNodeWithText("Set time").assertIsNotEnabled()
+            compose.onNodeWithText("Time (24-hour HH:mm)").performTextReplacement("09:30")
+            compose.onNodeWithText("Set time").performClick()
             compose.onNodeWithText("Save plan").performClick()
             ready(model)
             assertEquals("Test prescription", model.care.plans.single().name)
+            assertEquals(LocalTime.of(9, 30), model.care.plans.single().time)
             tap("Taken")
             ready(model)
             assertEquals(DoseStatus.TAKEN, model.care.doses.single().status)
