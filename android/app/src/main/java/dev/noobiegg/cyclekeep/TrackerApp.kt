@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -62,6 +63,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.IntOffset
@@ -83,6 +86,23 @@ private enum class TrackerTab(val label: String) {
 
 @Composable
 fun TrackerApp(model: TrackerViewModel) {
+    val smallestWidth = LocalConfiguration.current.smallestScreenWidthDp
+    if (smallestWidth < 600) {
+        TrackerContent(model, 960.dp)
+        return
+    }
+
+    // Keep a phone-width column in landscape, too. Scale layout and text together.
+    val phoneWidth = 432.dp
+    val density = LocalDensity.current
+    val tabletDensity = Density(density.density * (smallestWidth / phoneWidth.value), density.fontScale)
+    CompositionLocalProvider(LocalDensity provides tabletDensity) {
+        TrackerContent(model, phoneWidth)
+    }
+}
+
+@Composable
+private fun TrackerContent(model: TrackerViewModel, contentWidth: Dp) {
     var tab by key("trackerTab") { rememberSaveable { mutableStateOf(TrackerTab.Today) } }
     var careReturnTab by key("careReturnTab") { rememberSaveable { mutableStateOf(TrackerTab.Today) } }
     var editing by remember { mutableStateOf<LocalDate?>(null) }
@@ -119,14 +139,14 @@ fun TrackerApp(model: TrackerViewModel) {
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
-            BubbleNavigation(tab, model.reduceMotion) { selected ->
+            BubbleNavigation(tab, model.reduceMotion, barWidth = minOf(contentWidth, 660.dp)) { selected ->
                 if (selected == TrackerTab.Care && tab != selected) careReturnTab = TrackerTab.Today
                 tab = selected
             }
         },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
-            Column(Modifier.widthIn(max = 960.dp).fillMaxWidth().padding(horizontal = 16.dp)) {
+            Column(Modifier.widthIn(max = contentWidth).fillMaxWidth().padding(horizontal = 16.dp)) {
                 Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Surface(color = MaterialTheme.colorScheme.primary, shape = RoundedCornerShape(12.dp)) {
                         Icon(Icons.Default.FavoriteBorder, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.padding(10.dp).size(20.dp))
@@ -250,24 +270,13 @@ private fun TodayScreen(model: TrackerViewModel, edit: (LocalDate) -> Unit, cale
     val today = LocalDate.now()
     val existing = model.entries.find { it.date == today }
     PageTitle("Today", today.format(fullDateFormat))
-    val editor: @Composable () -> Unit = {
+    Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
         key(today, existing, model.developerMode) {
             EntryDialog(today, existing, model.busy, model.entries, model.periodDays, model.cycleDays, model.developerMode,
                 onDismiss = {}, onSave = { entry, confirmed -> model.save(entry, confirmed) }, onDelete = delete, inline = true)
         }
-    }
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        if (maxWidth >= 700.dp) Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                CycleCard(model.entries.filter { it.date <= today }, Modifier.fillMaxWidth(), compact = true)
-                TodayActions(model.entries, today, model.busy, edit, calendar, model.developerMode)
-            }
-            Column(Modifier.weight(1f)) { editor() }
-        } else Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            editor()
-            CycleCard(model.entries.filter { it.date <= today }, Modifier.fillMaxWidth(), compact = true)
-            TodayActions(model.entries, today, model.busy, edit, calendar, model.developerMode)
-        }
+        CycleCard(model.entries.filter { it.date <= today }, Modifier.fillMaxWidth(), compact = true)
+        TodayActions(model.entries, today, model.busy, edit, calendar, model.developerMode)
     }
 }
 
@@ -507,10 +516,10 @@ private fun InfoCard(title: String, body: String) {
 }
 
 @Composable
-private fun BubbleNavigation(selected: TrackerTab, reduceMotion: Boolean, select: (TrackerTab) -> Unit) {
+private fun BubbleNavigation(selected: TrackerTab, reduceMotion: Boolean, barWidth: Dp, select: (TrackerTab) -> Unit) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
         Box(Modifier.fillMaxWidth().navigationBarsPadding(), contentAlignment = Alignment.Center) {
-            BoxWithConstraints(Modifier.widthIn(max = 660.dp).fillMaxWidth().height((70 + 20 * LocalDensity.current.fontScale).dp)) {
+            BoxWithConstraints(Modifier.widthIn(max = barWidth).fillMaxWidth().height((70 + 20 * LocalDensity.current.fontScale).dp)) {
                 val tabWidth = maxWidth / TrackerTab.entries.size
                 val width = minOf(66.dp, tabWidth)
                 val x by animateDpAsState(tabWidth * (selected.ordinal + 0.5f) - width / 2,

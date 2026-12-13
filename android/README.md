@@ -11,7 +11,7 @@ A Kotlin/Jetpack Compose app that keeps health data offline on phones and tablet
 - Passphrase-protected portable backups through Android's document picker, validated restore previews, and one encrypted pre-restore copy for undoing a restore.
 - Explicitly confirmed readable CSV export, light/dark/system appearance, reduced motion, and screenshots blocked by default.
 - GitHub release checks on app open, an optional portable backup, an automatic encrypted temporary copy, and a user-approved signed APK install.
-- Adaptive tablet layout and a compact phone layout.
+- Single-column layout with larger text and controls on tablets.
 
 Laptop recovery uses manually exported backup files, with no network setup. There is no watch app, background backup, reminder system, or separate app lock yet. This is an early development build. Use the device screen lock, and keep a portable backup and its passphrase somewhere accessible without this device. Uninstalling or clearing app storage removes local records and the device key.
 
@@ -91,7 +91,7 @@ Calendar/developer follow-up verification: ten JVM tests passed, lint reported z
 
 Phase/calendar verification: eleven JVM tests passed, including every phase through JSON/CSV and legacy v1 imports. Android lint completed with zero errors. The tablet sandbox test passed dropdown year/month jumps, adjacent navigation, swipe up/down, double-tap return, selecting every phase, and saving/reloading a future phase-labelled entry without modifying personal history. Calendar screenshots were visually inspected.
 
-Today now embeds the full daily entry form, with cycle overview, weekly shortcuts and recent check-ins alongside it on tablets. History supports combined flow, phase and period-start filters plus case-insensitive notes/symptom search and a clear-filters action. Navigation is Today, Cycles, History (clock), and Settings (gear). The Android navigation area inherits the bottom bar background without a contrast scrim. The cycle number is kept inside its ring; captions and dates sit outside.
+Today embeds the full daily entry form, followed by the cycle overview, weekly shortcuts and recent check-ins. History supports combined flow, phase and period-start filters plus case-insensitive notes/symptom search and a clear-filters action. Navigation is Today, Cycles, History (clock), Care, and Settings (gear). The Android navigation area inherits the bottom bar background without a contrast scrim. The cycle number is kept inside its ring; captions and dates sit outside.
 
 Today/history polish verification (3 December 2026): twelve JVM tests passed and lint reported zero errors. The sandbox device test passed inline Today save, history search/clear/phase filtering, cycle navigation, phase persistence, and return to unchanged personal history. The tablet Today screenshot was inspected for ring containment, card layout, clock/gear navigation icons and the matching gesture bar.
 
