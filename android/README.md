@@ -11,7 +11,7 @@ A Kotlin/Jetpack Compose app that keeps health data offline on phones and tablet
 - Passphrase-protected portable backups through Android's document picker, validated restore previews, and one encrypted pre-restore copy for undoing a restore.
 - Explicitly confirmed readable CSV export, light/dark/system appearance, reduced motion, and screenshots blocked by default.
 - GitHub release checks on app open, an optional portable backup, an automatic encrypted temporary copy, and a user-approved signed APK install.
-- Single-column layout with larger text and controls on tablets.
+- Single-column layout with larger text and controls on tablets. Adjust the scale from 80% to 120% under Settings → Display zoom.
 
 Laptop recovery uses manually exported backup files, with no network setup. There is no watch app, background backup, reminder system, or separate app lock yet. This is an early development build. Use the device screen lock, and keep a portable backup and its passphrase somewhere accessible without this device. Uninstalling or clearing app storage removes local records and the device key.
 

@@ -4,6 +4,7 @@ import android.app.Application
 import android.net.Uri
 import androidx.core.content.edit
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
@@ -17,6 +18,9 @@ import java.security.MessageDigest
 
 internal enum class UpdateStage { REVIEW, DOWNLOADING, NEED_PERMISSION, SAVING_COPY, INSTALLING, VERIFYING, COMPLETE, FAILED, RECOVERY }
 
+private const val defaultDisplayZoom = 100
+internal val displayZoomOptions = listOf(80, 90, defaultDisplayZoom, 110, 120)
+
 class TrackerViewModel(application: Application) : AndroidViewModel(application) {
     private var store = LocalStore(application)
     private val prefs = application.getSharedPreferences("appearance", 0)
@@ -28,6 +32,10 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     var preview by mutableStateOf<HistorySnapshot?>(null); private set
     var hasPrevious by mutableStateOf(false); private set
     var theme by mutableStateOf(prefs.getString("theme", "System") ?: "System"); private set
+    var displayZoom by mutableIntStateOf(
+        prefs.getInt("displayZoom", defaultDisplayZoom).takeIf { it in displayZoomOptions } ?: defaultDisplayZoom
+    )
+        private set
     var reduceMotion by mutableStateOf(prefs.getBoolean("reduceMotion", false)); private set
     var allowScreenshots by mutableStateOf(prefs.getBoolean("screenshots", false)); private set
     var exportLabel by mutableStateOf(prefs.getString("lastExport", null)); private set
@@ -83,6 +91,11 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     fun consumeMessage() { message = null }
     fun dismissPreview() { preview = null }
     fun chooseTheme(value: String) { theme = value; prefs.edit { putString("theme", value) } }
+    fun chooseDisplayZoom(percent: Int) {
+        if (percent !in displayZoomOptions) return
+        displayZoom = percent
+        prefs.edit { putInt("displayZoom", percent) }
+    }
     fun setMotion(value: Boolean) { reduceMotion = value; prefs.edit { putBoolean("reduceMotion", value) } }
     fun setScreenshots(value: Boolean) { allowScreenshots = value; prefs.edit { putBoolean("screenshots", value) } }
 

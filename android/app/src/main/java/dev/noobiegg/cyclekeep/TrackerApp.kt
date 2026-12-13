@@ -87,17 +87,15 @@ private enum class TrackerTab(val label: String) {
 @Composable
 fun TrackerApp(model: TrackerViewModel) {
     val smallestWidth = LocalConfiguration.current.smallestScreenWidthDp
-    if (smallestWidth < 600) {
-        TrackerContent(model, 960.dp)
-        return
-    }
-
     // Keep a phone-width column in landscape, too. Scale layout and text together.
     val phoneWidth = 432.dp
+    val tablet = smallestWidth >= 600
+    val baseScale = if (tablet) smallestWidth / phoneWidth.value else 1f
+    val scale = baseScale * (model.displayZoom / 100f)
     val density = LocalDensity.current
-    val tabletDensity = Density(density.density * (smallestWidth / phoneWidth.value), density.fontScale)
-    CompositionLocalProvider(LocalDensity provides tabletDensity) {
-        TrackerContent(model, phoneWidth)
+    val displayDensity = if (scale == 1f) density else Density(density.density * scale, density.fontScale)
+    CompositionLocalProvider(LocalDensity provides displayDensity) {
+        TrackerContent(model, if (tablet) phoneWidth else 960.dp)
     }
 }
 
@@ -404,6 +402,7 @@ private fun HistoryScreen(entries: List<DayEntry>, busy: Boolean, edit: (LocalDa
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DataScreen(model: TrackerViewModel, backup: () -> Unit, restore: () -> Unit, csv: () -> Unit, undo: () -> Unit, care: () -> Unit) {
     PageTitle("Settings", "Make Cyclekeep yours")
@@ -425,6 +424,17 @@ private fun DataScreen(model: TrackerViewModel, backup: () -> Unit, restore: () 
             Text("Make it yours", style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Serif)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("System", "Light", "Dark").forEach { choice -> FilterChip(modifier = Modifier.heightIn(min = 48.dp), selected = model.theme == choice, onClick = { model.chooseTheme(choice) }, label = { Text(choice) }) }
+            }
+            Text("Display zoom", style = MaterialTheme.typography.titleSmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                displayZoomOptions.forEach { percent ->
+                    FilterChip(
+                        selected = model.displayZoom == percent,
+                        onClick = { model.chooseDisplayZoom(percent) },
+                        label = { Text("$percent%") },
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    )
+                }
             }
             SettingSwitch("Reduce motion", "System animation preferences also apply.", model.reduceMotion, model::setMotion)
             SettingSwitch("Allow screenshots", "Off by default, including the recent-apps preview.", model.allowScreenshots, model::setScreenshots)
