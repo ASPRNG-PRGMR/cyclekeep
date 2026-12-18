@@ -13,7 +13,17 @@ A Kotlin/Jetpack Compose app that keeps health data offline on phones and tablet
 - GitHub release checks on app open, an optional portable backup, an automatic encrypted temporary copy, and a user-approved signed APK install.
 - Single-column layout. Tablets fit a portrait phone viewport at standard Android text size for previewing the same layout and content. Adjust the scale from 80% to 120% under Settings → Display zoom.
 
-Laptop recovery uses manually exported backup files, with no network setup. There is no watch app, background backup, reminder system, or separate app lock yet. This is an early development build. Use the device screen lock, and keep a portable backup and its passphrase somewhere accessible without this device. Uninstalling or clearing app storage removes local records and the device key.
+Laptop recovery uses manually exported backup files, with no network setup. There is no watch app, background backup, or separate app lock yet. This is an early development build. Use the device screen lock, and keep a portable backup and its passphrase somewhere accessible without this device. Uninstalling or clearing app storage removes local records and the device key.
+
+## Next-period reminders
+
+Open **Settings → Next period → Preview notifications** to try four fictional examples. **Send example** posts a temporary Android notification, even with an empty history. Tapping an example reopens its preview. It never adds a record or turns on scheduled reminders.
+
+For personal history, enable **Cycle reminders**, allow notifications and select one or more times relative to the estimated date. The defaults are five and two days before, the estimated day, and two days afterward at 9 AM local time. You can also choose 2 PM or 7 PM. Today shows an in-app heads-up from five days before through two days after the estimate, even with notifications off.
+
+The personal estimate needs five logged starts. Future reminders follow the median estimate. Android can delay [inexact alarms](https://developer.android.com/develop/background-work/services/alarms) and controls whether a banner appears. If needed, allow pop-ups for the **Cycle reminders** notification category in Android settings. The app requests that Android hide alerts on the lock screen. An unlocked phone can show dates and period information.
+
+**Log start** opens today's check-in for review. Save explicitly or cancel. **In 2 hours** defers a reminder when there is enough time left today. **Dismiss** closes that alert. Changing a start replaces future alarms, and the receiver checks encrypted personal history again before posting. The device rebuilds the schedule after reboot or a clock change. Test history never schedules alerts. The schedule preferences stay on this device.
 
 ## Pattern settings and developer mode
 

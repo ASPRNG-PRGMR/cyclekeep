@@ -130,6 +130,7 @@ private fun TrackerContent(model: TrackerViewModel, contentWidth: Dp, previewPad
     var tab by key("trackerTab") { rememberSaveable { mutableStateOf(TrackerTab.Today) } }
     var careReturnTab by key("careReturnTab") { rememberSaveable { mutableStateOf(TrackerTab.Today) } }
     var editing by remember { mutableStateOf<LocalDate?>(null) }
+    var suggestStart by remember { mutableStateOf(false) }
     var deleteTarget by remember { mutableStateOf<DayEntry?>(null) }
     var passwordMode by remember { mutableStateOf<String?>(null) }
     var importUri by remember { mutableStateOf<Uri?>(null) }
@@ -142,6 +143,23 @@ private fun TrackerContent(model: TrackerViewModel, contentWidth: Dp, previewPad
     val csv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { model.writeExport(it) }
     val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
         if (it != null) { importUri = it; passwordMode = "import" }
+    }
+    ReminderExampleDialog(model)
+    // Finish any open editor or restore before changing its date or switching stores.
+    val canOpenCheckIn = model.openCheckIn && !model.busy && !model.loadError &&
+        editing == null && deleteTarget == null && passwordMode == null && model.preview == null &&
+        !csvConfirm && !undoConfirm && model.updateStage == null && model.example == null
+    LaunchedEffect(canOpenCheckIn, model.developerMode) {
+        if (canOpenCheckIn && !model.developerMode) {
+            model.openCheckIn = false
+            tab = TrackerTab.Today
+            suggestStart = true
+            editing = model.today
+        }
+    }
+    if (canOpenCheckIn && model.developerMode) {
+        ConfirmDialog("Open personal check-in?", "Exit developer mode to review today’s personal entry.",
+            "Exit and review", { model.openCheckIn = false }, { model.chooseDeveloperMode(false) }, !model.busy)
     }
     LaunchedEffect(model.outputKind) {
         when (model.outputKind) {
@@ -211,9 +229,9 @@ private fun TrackerContent(model: TrackerViewModel, contentWidth: Dp, previewPad
     }
     editing?.let { date ->
         EntryDialog(date, model.entries.find { it.date == date }, model.busy, model.entries, model.periodDays, model.cycleDays, model.developerMode,
-            onDismiss = { editing = null },
-            onSave = { entry, confirmed -> model.save(entry, confirmed) { editing = null } },
-            onDelete = { deleteTarget = it; editing = null })
+            onDismiss = { editing = null; suggestStart = false },
+            onSave = { entry, confirmed -> model.save(entry, confirmed) { editing = null; suggestStart = false } },
+            onDelete = { deleteTarget = it; editing = null; suggestStart = false }, suggestStart = suggestStart)
     }
     deleteTarget?.let { target ->
         ConfirmDialog("Delete this entry?", "Remove the entry for ${target.date.format(dayFormat)}? Existing exported backups will still contain their old copies.", "Delete entry",
@@ -298,11 +316,24 @@ private fun TodayScreen(model: TrackerViewModel, edit: (LocalDate) -> Unit, cale
     val existing = model.entries.find { it.date == today }
     PageTitle("Today", today.format(fullDateFormat))
     Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        model.forecast?.nextStart?.let { estimate ->
+            val remaining = estimate.toEpochDay() - today.toEpochDay()
+            if (remaining in -2L..5L) {
+                val title = when (remaining) {
+                    -2L, -1L -> "Has your period started?"
+                    0L -> "Your period may start today"
+                    1L -> "Your period may start tomorrow"
+                    else -> "Your period may start in about $remaining days"
+                }
+                InfoCard(title, "Estimated around ${estimate.format(dayFormat)}. Log the first day when it happens.")
+            }
+        }
         key(today, existing, model.developerMode) {
             EntryDialog(today, existing, model.busy, model.entries, model.periodDays, model.cycleDays, model.developerMode,
                 onDismiss = {}, onSave = { entry, confirmed -> model.save(entry, confirmed) }, onDelete = delete, inline = true)
         }
         CycleCard(model.entries, today, model.forecast)
+        if (!model.developerMode && model.reminderPlan.enabled) ReminderSummary(model)
         TodayActions(model.entries, today, model.busy, edit, calendar, model.developerMode)
     }
 }
@@ -463,6 +494,7 @@ private fun HistoryScreen(entries: List<DayEntry>, busy: Boolean, edit: (LocalDa
 @Composable
 private fun DataScreen(model: TrackerViewModel, backup: () -> Unit, restore: () -> Unit, csv: () -> Unit, undo: () -> Unit, care: () -> Unit) {
     PageTitle("Settings", "Make Cyclekeep yours")
+    ReminderSettings(model)
     AppUpdateCard(model)
     InfoCard("${model.entries.size} entries on this device", "Stored locally with a device-held encryption key. No account or analytics. Update checks contact GitHub; no history is sent. A separate app lock is not included yet; use your device screen lock.")
     Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface) {
@@ -570,7 +602,7 @@ private fun NumberPreference(title: String, value: Int, range: IntRange, change:
 }
 
 @Composable
-private fun SettingSwitch(title: String, subtitle: String, value: Boolean, change: (Boolean) -> Unit) {
+internal fun SettingSwitch(title: String, subtitle: String, value: Boolean, change: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(end = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(title)
@@ -643,7 +675,7 @@ private fun Modifier.pressScale(interaction: MutableInteractionSource, reduce: B
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun EntryDialog(initialDate: LocalDate, existing: DayEntry?, busy: Boolean, entries: List<DayEntry>, periodDays: Int, cycleDays: Int, developerMode: Boolean, onDismiss: () -> Unit, onSave: (DayEntry, Boolean) -> Unit, onDelete: (DayEntry) -> Unit, inline: Boolean = false) {
+private fun EntryDialog(initialDate: LocalDate, existing: DayEntry?, busy: Boolean, entries: List<DayEntry>, periodDays: Int, cycleDays: Int, developerMode: Boolean, onDismiss: () -> Unit, onSave: (DayEntry, Boolean) -> Unit, onDelete: (DayEntry) -> Unit, inline: Boolean = false, suggestStart: Boolean = false) {
     val conflict = if (developerMode) null else CyclePattern.conflict(entries, initialDate, periodDays)
     val early = !developerMode && existing?.periodStart != true && CyclePattern.early(entries, initialDate, cycleDays)
     var detailsExpanded by rememberSaveable { mutableStateOf(!inline) }
@@ -652,7 +684,10 @@ private fun EntryDialog(initialDate: LocalDate, existing: DayEntry?, busy: Boole
     var pain by remember { mutableStateOf(existing?.pain) }
     var painDuration by remember { mutableStateOf(existing?.painDuration) }
     var flow by remember { mutableStateOf(existing?.flow ?: Flow.UNKNOWN) }
-    var started by remember { mutableStateOf(existing?.periodStart ?: false) }
+    var started by remember {
+        mutableStateOf(existing?.periodStart == true ||
+            (suggestStart && conflict == null && (flow == Flow.UNKNOWN || flow.isPeriod)))
+    }
     var symptoms by remember { mutableStateOf(existing?.symptoms ?: emptyList()) }
     var note by remember { mutableStateOf(existing?.note ?: "") }
     val form: @Composable () -> Unit = {

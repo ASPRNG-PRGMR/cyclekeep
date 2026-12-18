@@ -2,6 +2,7 @@ package dev.noobiegg.cyclekeep
 
 import android.app.Application
 import android.net.Uri
+import android.content.Intent
 import androidx.core.content.edit
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -61,6 +62,52 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     private var forecastJob: Job? = null
     private var forecastRevision = 0L
 
+    private val reminders = CycleReminders(application)
+    internal var reminderPlan by mutableStateOf(reminders.read()); private set
+    internal var remindersAllowed by mutableStateOf(reminders.allowed()); private set
+    internal var example by mutableStateOf<ReminderStage?>(null)
+    internal var openCheckIn by mutableStateOf(false)
+
+    internal fun handleNotification(intent: Intent) {
+        when (intent.action) {
+            CycleReminders.EXAMPLE -> example = CycleReminders.stage(intent)
+            CycleReminders.OPEN -> {
+                openCheckIn = true
+                runCatching { reminders.clearPosted() }
+            }
+        }
+    }
+
+    internal fun checkReminderPermission() {
+        val allowed = reminders.allowed()
+        if (allowed == remindersAllowed) return
+        remindersAllowed = allowed
+        if (!developerMode && reminderPlan.enabled) updateAlarms(reset = true)
+    }
+
+    internal fun chooseReminders(plan: ReminderPlan) {
+        if (developerMode) return
+        reminders.save(plan)
+        reminderPlan = plan
+        updateAlarms(reset = true)
+    }
+
+    internal fun sendExample(stage: ReminderStage) {
+        val posted = runCatching { reminders.preview(stage) }.getOrDefault(false)
+        message = if (posted) "Example sent. Check your notification panel."
+            else "Allow notifications in Android settings to see the example."
+        example = null
+    }
+
+    private fun updateAlarms(reset: Boolean = false) {
+        if (developerMode) return
+        try {
+            reminders.sync(forecast?.nextStart, reset)
+        } catch (_: Exception) {
+            message = "Couldn’t schedule reminders. Check Android notification settings."
+        }
+    }
+
     internal fun chooseLearning(enabled: Boolean) {
         if (!developerMode || enabled == learnPattern) return
         learnPattern = enabled
@@ -81,7 +128,11 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         forecast = null
     }
 
-    private fun committedEntries(next: List<DayEntry>) {
+    private fun committedEntries(next: List<DayEntry>, reload: Boolean = false) {
+        if (!developerMode && reminderPlan.enabled && !reload &&
+            entries.mapNotNull { if (it.periodStart) it.date else null } != next.mapNotNull { if (it.periodStart) it.date else null }) {
+            runCatching { reminders.sync(null, reset = true) }
+        }
         entries = next
         today = LocalDate.now()
         refreshForecast()
@@ -115,6 +166,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                 enabled == learnPattern && !loadError) {
                 baseline = result.baseline
                 forecast = result.selected
+                if (reminderPlan.enabled) updateAlarms()
             }
         }
     }
@@ -199,13 +251,14 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             care = snapshot.care
             hasPrevious = withContext(Dispatchers.IO) { store.hasPrevious() }
             loadError = false
-            committedEntries(snapshot.entries)
+            committedEntries(snapshot.entries, reload = true)
             if (verifyingUpdate) updateStage = UpdateStage.COMPLETE
         } catch (error: CancellationException) {
             throw error
         } catch (_: Exception) {
             clearForecast()
             loadError = true
+            if (reminderPlan.enabled) updateAlarms(reset = true)
             if (verifyingUpdate) updateStage = UpdateStage.RECOVERY
             else message = "Couldn’t unlock local history. It has not been replaced. Keep app storage intact and retry."
         }

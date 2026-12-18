@@ -41,13 +41,20 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         model.refreshToday()
+        model.checkReminderPermission()
         model.checkForUpdates()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        model.handleNotification(intent)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Protect recents/screenshots before the first frame and before preferences load.
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        if (savedInstanceState == null) model.handleNotification(intent)
         enableEdgeToEdge()
         setContent {
             LaunchedEffect(model.allowScreenshots) {
