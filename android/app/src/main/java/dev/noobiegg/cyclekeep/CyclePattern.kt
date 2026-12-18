@@ -8,8 +8,10 @@ import kotlin.math.abs
 object CyclePattern {
     fun starts(entries: List<DayEntry>) = entries.filter { it.periodStart }.map { it.date }.sorted()
     fun intervals(entries: List<DayEntry>) = starts(entries).zipWithNext { a, b -> ChronoUnit.DAYS.between(a, b) }.takeLast(6)
-    fun typicalLength(entries: List<DayEntry>): Long? {
-        val lengths = intervals(entries).sorted()
+    fun typicalLength(entries: List<DayEntry>): Long? = medianLength(intervals(entries))
+
+    internal fun medianLength(intervals: List<Long>): Long? {
+        val lengths = intervals.takeLast(6).sorted()
         if (lengths.size < 4) return null
         return (lengths[(lengths.size - 1) / 2] + lengths[lengths.size / 2]) / 2
     }
