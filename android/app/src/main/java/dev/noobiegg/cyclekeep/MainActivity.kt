@@ -1,5 +1,9 @@
 package dev.noobiegg.cyclekeep
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -10,13 +14,33 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.graphics.luminance
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 
 class MainActivity : ComponentActivity() {
     private val model: TrackerViewModel by viewModels()
 
+    private val dateChanges = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = model.refreshToday()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        ContextCompat.registerReceiver(this, dateChanges, IntentFilter().apply {
+            addAction(Intent.ACTION_DATE_CHANGED)
+            addAction(Intent.ACTION_TIME_CHANGED)
+            addAction(Intent.ACTION_TIMEZONE_CHANGED)
+        }, ContextCompat.RECEIVER_NOT_EXPORTED)
+    }
+
+    override fun onStop() {
+        unregisterReceiver(dateChanges)
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
+        model.refreshToday()
         model.checkForUpdates()
     }
 

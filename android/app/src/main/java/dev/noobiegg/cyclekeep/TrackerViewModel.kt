@@ -11,10 +11,12 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.security.MessageDigest
+import java.time.LocalDate
 
 internal enum class UpdateStage { REVIEW, DOWNLOADING, NEED_PERMISSION, SAVING_COPY, INSTALLING, VERIFYING, COMPLETE, FAILED, RECOVERY }
 
@@ -52,6 +54,71 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     private var downloadedUpdate: DownloadedUpdate? = null
 
     var developerMode by mutableStateOf(false); private set
+    internal var today by mutableStateOf(LocalDate.now()); private set
+    internal var forecast by mutableStateOf<PeriodForecast?>(null); private set
+    internal var learnPattern by mutableStateOf(false); private set
+    private var baseline: PeriodForecast? = null
+    private var forecastJob: Job? = null
+    private var forecastRevision = 0L
+
+    internal fun chooseLearning(enabled: Boolean) {
+        if (!developerMode || enabled == learnPattern) return
+        learnPattern = enabled
+        prefs.edit { putBoolean("sandboxLearning", enabled) }
+        refreshForecast(keepBaseline = true)
+    }
+
+    internal fun refreshToday(date: LocalDate = LocalDate.now()) {
+        if (today == date) return
+        today = date
+        refreshForecast()
+    }
+
+    private fun clearForecast() {
+        forecastJob?.cancel()
+        forecastRevision++
+        baseline = null
+        forecast = null
+    }
+
+    private fun committedEntries(next: List<DayEntry>) {
+        entries = next
+        today = LocalDate.now()
+        refreshForecast()
+    }
+
+    private fun refreshForecast(keepBaseline: Boolean = false) {
+        val previous = baseline.takeIf { keepBaseline }
+        clearForecast()
+        if (loadError) return
+        baseline = previous
+        forecast = previous
+        if (previous != null && !learnPattern) return
+        val revision = forecastRevision
+        val source = store
+        val records = entries
+        val reference = today
+        val enabled = learnPattern
+        forecastJob = viewModelScope.launch {
+            val result = try {
+                withContext(Dispatchers.Default) {
+                    val starts = records.mapNotNull { if (it.periodStart) it.date else null }
+                    PeriodForecaster.calculate(starts, reference, enabled)
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                // An estimate is optional. Never interrupt a write or log history on failure.
+                return@launch
+            }
+            if (revision == forecastRevision && source === store && reference == today &&
+                enabled == learnPattern && !loadError) {
+                baseline = result.baseline
+                forecast = result.selected
+            }
+        }
+    }
+
     var periodDays by mutableStateOf(prefs.getInt("periodDays", 5)); private set
     var cycleDays by mutableStateOf(prefs.getInt("cycleDays", 28)); private set
     private var realPeriodDays = periodDays
@@ -68,7 +135,9 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         if (busy || value == developerMode || output != null) return
         if (value) { realPeriodDays = periodDays; realCycleDays = cycleDays }
         else { periodDays = realPeriodDays; cycleDays = realCycleDays }
+        clearForecast()
         developerMode = value
+        learnPattern = value && prefs.getBoolean("sandboxLearning", false)
         preview = null
         exportLabel = if (value) null else prefs.getString("lastExport", null)
         entries = emptyList()
@@ -76,14 +145,24 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         store = LocalStore(getApplication(), if (value) "developer-history" else "history", allowFutureDates = value)
         reload()
     }
-    fun loadSamples(empty: Boolean = false) {
+    fun loadSamples(empty: Boolean = false) = replaceSamples {
+        if (empty) HistorySnapshot() else HistorySnapshot(CyclePattern.samples(), CareData.samples())
+    }
+
+    internal fun loadForecastSamples() = replaceSamples {
+        val starts = (0 until 20).runningFold(LocalDate.now().minusDays(3)) { date, index ->
+            date.minusDays(if (index % 2 == 0) 32L else 24L)
+        }
+        HistorySnapshot(starts.asReversed().map { DayEntry(it, Flow.UNKNOWN, periodStart = true) })
+    }
+
+    private fun replaceSamples(create: () -> HistorySnapshot) {
         if (!developerMode || busy || loadError) return
         work {
-            val next = if (empty) emptyList() else CyclePattern.samples()
-            val nextCare = if (empty) CareData() else CareData.samples()
-            withContext(Dispatchers.IO) { store.saveSnapshot(HistorySnapshot(next, nextCare)) }
-            entries = next
-            care = nextCare
+            val next = create()
+            withContext(Dispatchers.IO) { store.saveSnapshot(next) }
+            committedEntries(next.entries)
+            care = next.care
             message = "Test history updated. Personal history is unchanged."
         }
     }
@@ -117,14 +196,15 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                 updateStage = UpdateStage.VERIFYING
                 withContext(Dispatchers.IO) { store.verifyUpdatedHistory() }
             } else withContext(Dispatchers.IO) { store.loadSnapshot() }
-            entries = snapshot.entries
             care = snapshot.care
             hasPrevious = withContext(Dispatchers.IO) { store.hasPrevious() }
             loadError = false
+            committedEntries(snapshot.entries)
             if (verifyingUpdate) updateStage = UpdateStage.COMPLETE
         } catch (error: CancellationException) {
             throw error
         } catch (_: Exception) {
+            clearForecast()
             loadError = true
             if (verifyingUpdate) updateStage = UpdateStage.RECOVERY
             else message = "Couldn’t unlock local history. It has not been replaced. Keep app storage intact and retry."
@@ -140,7 +220,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             }
             val next = (entries.filter { it.date != entry.date } + entry).sortedBy { it.date }
             withContext(Dispatchers.IO) { store.save(next) }
-            entries = next
+            committedEntries(next)
             message = "Saved on this device."
             onSaved()
         }
@@ -150,7 +230,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         work {
             val next = entries.filter { it.date != entry.date }
             withContext(Dispatchers.IO) { store.save(next) }
-            entries = next
+            committedEntries(next)
             message = "Entry deleted. Exported backups are unchanged."
         }
     }
@@ -238,7 +318,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         val next = preview ?: return
         work {
             withContext(Dispatchers.IO) { store.restoreSnapshot(next) }
-            entries = next.entries
+            committedEntries(next.entries)
             care = next.care
             preview = null
             hasPrevious = true
@@ -249,7 +329,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         if (busy || loadError) return
         work {
             val snapshot = withContext(Dispatchers.IO) { store.undoRestoreSnapshot() }
-            entries = snapshot.entries
+            committedEntries(snapshot.entries)
             care = snapshot.care
             hasPrevious = false
             message = "Pre-restore history recovered."
@@ -384,10 +464,10 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         work {
             try {
                 val snapshot = withContext(Dispatchers.IO) { store.recoverUpdateHistory() }
-                entries = snapshot.entries
                 care = snapshot.care
                 hasPrevious = withContext(Dispatchers.IO) { store.hasPrevious() }
                 loadError = false
+                committedEntries(snapshot.entries)
                 updateDetail = "Your history was restored from the temporary backup and verified."
                 updateStage = UpdateStage.COMPLETE
             } catch (error: CancellationException) {

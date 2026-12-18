@@ -294,7 +294,7 @@ private fun PageTitle(title: String, eyebrow: String, subtitle: String? = null) 
 
 @Composable
 private fun TodayScreen(model: TrackerViewModel, edit: (LocalDate) -> Unit, calendar: () -> Unit, delete: (DayEntry) -> Unit) {
-    val today = LocalDate.now()
+    val today = model.today
     val existing = model.entries.find { it.date == today }
     PageTitle("Today", today.format(fullDateFormat))
     Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -302,19 +302,19 @@ private fun TodayScreen(model: TrackerViewModel, edit: (LocalDate) -> Unit, cale
             EntryDialog(today, existing, model.busy, model.entries, model.periodDays, model.cycleDays, model.developerMode,
                 onDismiss = {}, onSave = { entry, confirmed -> model.save(entry, confirmed) }, onDelete = delete, inline = true)
         }
-        CycleCard(model.entries.filter { it.date <= today }, Modifier.fillMaxWidth(), compact = true)
+        CycleCard(model.entries, today, model.forecast)
         TodayActions(model.entries, today, model.busy, edit, calendar, model.developerMode)
     }
 }
 
 @Composable
-private fun CycleCard(entries: List<DayEntry>, modifier: Modifier, compact: Boolean = false) {
-    val cycleDay = Records.cycleDay(entries)
-    val lastStart = entries.filter { it.periodStart }.maxByOrNull { it.date }
+private fun CycleCard(entries: List<DayEntry>, today: LocalDate, forecast: PeriodForecast?) {
+    val cycleDay = Records.cycleDay(entries, today)
+    val lastStart = entries.lastOrNull { it.periodStart && it.date <= today }
     val primary = MaterialTheme.colorScheme.primary
     val outline = MaterialTheme.colorScheme.outlineVariant
     val fontScale = LocalDensity.current.fontScale
-    Surface(modifier, shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text("Cycle overview", style = MaterialTheme.typography.titleMedium)
             Box(Modifier.size(176.dp), contentAlignment = Alignment.Center) {
@@ -335,13 +335,41 @@ private fun CycleCard(entries: List<DayEntry>, modifier: Modifier, compact: Bool
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("LAST PERIOD START", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(lastStart?.date?.format(dayFormat) ?: "Add a start in your check-in", style = MaterialTheme.typography.titleMedium)
-                val estimate = CyclePattern.nextStart(entries)
-                Text(if (estimate == null) "BUILDING YOUR PATTERN" else "NEXT PERIOD · ESTIMATE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(estimate?.format(dayFormat) ?: "${CyclePattern.intervals(entries).size} of 4 completed cycles", style = MaterialTheme.typography.titleMedium)
-                Text(if (estimate == null) "Estimates appear after four recorded cycles." else "Timing may vary. This does not predict ovulation.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (forecast != null) ForecastDetails(forecast, today)
             }
         }
     }
+}
+
+@Composable
+private fun ForecastDetails(forecast: PeriodForecast, today: LocalDate) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val estimate = forecast.nextStart
+    if (estimate == null) {
+        Text("BUILDING YOUR PATTERN", style = MaterialTheme.typography.labelSmall, color = muted)
+        Text("${forecast.completed} of 4 completed cycles", style = MaterialTheme.typography.titleMedium)
+        Text("Estimates appear after four recorded cycles.", style = MaterialTheme.typography.bodySmall, color = muted)
+        return
+    }
+    Text("Next period estimated around ${estimate.format(dayFormat)}", style = MaterialTheme.typography.titleMedium)
+    if (estimate < today) {
+        Text("The estimated date has passed. Log the start when it happens.", style = MaterialTheme.typography.bodyMedium)
+    }
+    val basis = "Based on the median of your last ${minOf(6, forecast.completed)} cycles."
+    val change = forecast.adjustment
+    val explanation = if (change == 0L) basis else {
+        val days = kotlin.math.abs(change)
+        val unit = if (days == 1L) "day" else "days"
+        val direction = if (change > 0) "later" else "earlier"
+        "$basis Your recent pattern moved the estimate $days $unit $direction."
+    }
+    Text(explanation, style = MaterialTheme.typography.bodyMedium)
+    val accuracy = forecast.recentMiss?.let { miss ->
+        val days = miss.toString().removeSuffix(".0")
+        val unit = if (miss == 1.0) "day" else "days"
+        "Replaying your current logs, the last six estimates differed from recorded starts by about $days $unit (median)."
+    } ?: "${forecast.completed} completed cycles recorded."
+    Text("$accuracy Timing may vary. This does not predict ovulation.", style = MaterialTheme.typography.bodySmall, color = muted)
 }
 
 @Composable
@@ -472,6 +500,14 @@ private fun DataScreen(model: TrackerViewModel, backup: () -> Unit, restore: () 
     Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface) {
         Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Your pattern", style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Serif)
+            if (model.developerMode) {
+                SettingSwitch("Learn from test cycles",
+                    "Sandbox only. Compare a small on-device model with the median. It can adjust Today’s estimate by up to four days after 14 completed cycles.",
+                    model.learnPattern, model::chooseLearning)
+                OutlinedButton(onClick = model::loadForecastSamples, enabled = !model.busy) {
+                    Text("Replace test history with 20 alternating cycles")
+                }
+            }
             NumberPreference("Usual period length", model.periodDays, 1..14, model::choosePeriodDays)
             NumberPreference("Usual cycle length", model.cycleDays, 15..90, model::chooseCycleDays)
             Text("Period length marks expected days without filling in bleeding records. Cycle length helps catch accidental starts until four completed cycles are available.", style = MaterialTheme.typography.bodySmall)

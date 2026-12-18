@@ -15,17 +15,44 @@ internal data class ForecastDecision(val median: Long, val candidate: Long?, val
     val days = if (useCandidate) requireNotNull(candidate) else median
 }
 
+internal data class ForecastResult(val baseline: PeriodForecast, val selected: PeriodForecast)
+
 internal object PeriodForecaster {
     private const val SCORES = 6
     private const val MIN_HISTORY = 4
     // Six earlier comparisons for each of six past decisions, plus the current fit.
     private const val HISTORY = 2 * SCORES + PatternFit.WINDOW + 6 + 1
 
-    fun forecast(starts: List<LocalDate>, reference: LocalDate, learn: Boolean = false): PeriodForecast {
-        val dates = starts.filter { it <= reference }.distinct().sorted()
-        val completed = (dates.size - 1).coerceAtLeast(0)
-        if (completed < MIN_HISTORY) return PeriodForecast(completed)
-        val lengths = dates.takeLast(HISTORY + 1).zipWithNext { a, b -> ChronoUnit.DAYS.between(a, b) }
+    fun forecast(starts: List<LocalDate>, reference: LocalDate, learn: Boolean = false): PeriodForecast =
+        calculate(starts, reference, learn).selected
+
+    fun calculate(starts: List<LocalDate>, reference: LocalDate, learn: Boolean): ForecastResult {
+        // Count the whole history, retaining only the distinct dates needed for replay.
+        val dates = ArrayDeque<LocalDate>(HISTORY + 1)
+        var count = 0
+        for (date in starts.sorted()) {
+            if (date > reference) break
+            if (dates.lastOrNull() == date) continue
+            if (dates.size > HISTORY) dates.removeFirst()
+            dates.addLast(date)
+            count++
+        }
+        val completed = (count - 1).coerceAtLeast(0)
+        val lengths = dates.zipWithNext { a, b -> ChronoUnit.DAYS.between(a, b) }
+        val baseline = if (completed < MIN_HISTORY) {
+            PeriodForecast(completed)
+        } else estimate(dates.last(), completed, lengths, false)
+        val selected = if (learn && completed >= 8) {
+            try {
+                estimate(dates.last(), completed, lengths, true)
+            } catch (_: ArithmeticException) {
+                baseline
+            }
+        } else baseline
+        return ForecastResult(baseline, selected)
+    }
+
+    private fun estimate(latest: LocalDate, completed: Int, lengths: List<Long>, learn: Boolean): PeriodForecast {
         val decisions = replay(lengths, learn)
         val current = decisions.last()
         val misses = decisions.dropLast(1).takeLast(SCORES)
@@ -35,7 +62,7 @@ internal object PeriodForecaster {
             }.sorted()
             (errors[2] + errors[3]) / 2.0
         } else null
-        return PeriodForecast(completed, dates.last().plusDays(current.days), current.days - current.median, recentMiss)
+        return PeriodForecast(completed, latest.plusDays(current.days), current.days - current.median, recentMiss)
     }
 
     /** Replay the last twelve outcomes plus today. The first four intervals have no forecast. */
