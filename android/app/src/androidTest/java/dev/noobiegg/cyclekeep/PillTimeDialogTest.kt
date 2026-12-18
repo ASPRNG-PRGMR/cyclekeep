@@ -1,0 +1,84 @@
+package dev.noobiegg.cyclekeep
+
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.core.content.edit
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import java.time.LocalTime
+
+class PillTimeDialogTest {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private fun tap(label: String) = compose.onNodeWithText(label).performClick()
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test fun keypadReplacesOnlyTheDialAndKeepsTheSelectedTime() {
+        val prefs = compose.activity.getSharedPreferences("appearance", 0)
+        val previous = prefs.getBoolean("pillClock24Hour", true)
+        prefs.edit { putBoolean("pillClock24Hour", false) }
+        try {
+            var result: LocalTime? = null
+            compose.setContent {
+                CyclekeepTheme("Light") {
+                    PillTimeDialog(LocalTime.MIDNIGHT, reduceMotion = false, dismiss = {}) { result = it }
+                }
+            }
+            val hour = compose.onNodeWithText("Hour")
+            val minute = compose.onNodeWithText("Minute")
+            val save = compose.onNodeWithText("Set time")
+            val pm = compose.onNodeWithText("PM")
+            val am = compose.onNodeWithText("AM")
+            val fixed = listOf(hour, minute, am, pm, save, compose.onNodeWithText(":"))
+            fun bounds() = fixed.map { it.fetchSemanticsNode().boundsInRoot }
+            compose.onNodeWithText("Midnight").assertIsDisplayed()
+            val original = bounds()
+            tap("Use keypad")
+            compose.onNodeWithContentDescription("12 o'clock").assertDoesNotExist()
+            assertEquals(original, bounds())
+            pm.performClick()
+            compose.onNodeWithText("Noon").assertIsDisplayed()
+            hour.performClick()
+            tap("1")
+            tap("3")
+            save.assertIsNotEnabled()
+            compose.onNodeWithContentDescription("Backspace").performClick()
+            tap("2")
+            minute.assertIsSelected()
+            tap("6")
+            tap("0")
+            save.assertIsNotEnabled()
+            tap("00")
+            save.assertIsEnabled()
+            hour.performClick()
+            hour.performKeyInput { pressKey(Key.P); pressKey(Key.Nine) }
+            hour.assertTextContains("9")
+            minute.performClick()
+            tap("3")
+            tap("0")
+            assertEquals(original, bounds())
+            pm.performTouchInput { swipeLeft() }
+            am.assertIsSelected()
+            am.performTouchInput { swipeRight() }
+            pm.assertIsSelected()
+            tap("Use 24-hour format")
+            hour.assertTextContains("21")
+            am.performClick()
+            hour.assertTextContains("09")
+            pm.performClick()
+            hour.assertTextContains("21")
+            tap("Use dial")
+            compose.onNodeWithContentDescription("30 minutes").assertIsSelected()
+            compose.onNodeWithContentDescription("45 minutes").performClick()
+            tap("Use keypad")
+            minute.assertTextContains("45")
+            save.performClick()
+            compose.runOnIdle { assertEquals(LocalTime.of(21, 45), result) }
+        } finally {
+            prefs.edit { putBoolean("pillClock24Hour", previous) }
+        }
+    }
+}

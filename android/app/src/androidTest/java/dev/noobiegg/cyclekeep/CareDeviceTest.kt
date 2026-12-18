@@ -7,6 +7,8 @@ import androidx.activity.compose.setContent
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.Density
@@ -59,10 +61,16 @@ class CareDeviceTest {
             compose.onNodeWithContentDescription("30 minutes").performClick()
             compose.onNodeWithText("Set time").performClick()
             tap("Pill time · 10:30")
-            compose.onNodeWithText("Enter with keyboard").performClick()
-            compose.onNodeWithText("Time (24-hour HH:mm)").performTextReplacement("24:00")
+            tap("Use keypad")
+            fun pressDigit(digit: String) {
+                compose.onNode(hasText(digit) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)).performClick()
+            }
+            pressDigit("2")
+            pressDigit("4")
             compose.onNodeWithText("Set time").assertIsNotEnabled()
-            compose.onNodeWithText("Time (24-hour HH:mm)").performTextReplacement("09:30")
+            compose.onNodeWithText("Hour").performClick()
+            pressDigit("0")
+            pressDigit("9")
             compose.onNodeWithText("Set time").performClick()
             compose.onNodeWithText("Save plan").performClick()
             ready(model)
