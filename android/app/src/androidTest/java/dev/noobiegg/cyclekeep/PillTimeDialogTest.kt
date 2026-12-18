@@ -1,6 +1,7 @@
 package dev.noobiegg.cyclekeep
 
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -19,7 +20,11 @@ class PillTimeDialogTest {
     @Test fun keypadReplacesOnlyTheDialAndKeepsTheSelectedTime() {
         val prefs = compose.activity.getSharedPreferences("appearance", 0)
         val previous = prefs.getBoolean("pillClock24Hour", true)
-        prefs.edit { putBoolean("pillClock24Hour", false) }
+        val previousCursor = prefs.getBoolean("pillKeypadCursor", true)
+        prefs.edit {
+            putBoolean("pillClock24Hour", false)
+            putBoolean("pillKeypadCursor", true)
+        }
         try {
             var result: LocalTime? = null
             compose.setContent {
@@ -41,7 +46,7 @@ class PillTimeDialogTest {
             assertEquals(original, bounds())
             pm.performClick()
             compose.onNodeWithText("Noon").assertIsDisplayed()
-            hour.performClick()
+            compose.onNodeWithText("Hour", useUnmergedTree = true).performClick()
             tap("1")
             tap("3")
             save.assertIsNotEnabled()
@@ -53,10 +58,10 @@ class PillTimeDialogTest {
             save.assertIsNotEnabled()
             tap("00")
             save.assertIsEnabled()
-            hour.performClick()
+            compose.onNodeWithText("Hour", useUnmergedTree = true).performClick()
             hour.performKeyInput { pressKey(Key.P); pressKey(Key.Nine) }
             hour.assertTextContains("9")
-            minute.performClick()
+            compose.onNodeWithText("Minute", useUnmergedTree = true).performClick()
             tap("3")
             tap("0")
             assertEquals(original, bounds())
@@ -75,10 +80,35 @@ class PillTimeDialogTest {
             compose.onNodeWithContentDescription("45 minutes").performClick()
             tap("Use keypad")
             minute.assertTextContains("45")
+            val cursor = compose.onNodeWithText("Keypad cursor")
+            cursor.assertIsOn()
+            val digits = compose.onNodeWithText("45", useUnmergedTree = true)
+            digits.performTouchInput { click(center) }
+            tap("7")
+            minute.assertTextContains("47")
+            compose.onNodeWithText("47", useUnmergedTree = true).performTouchInput {
+                swipe(center, Offset(width * 0.15f, centerY))
+            }
+            tap("2")
+            minute.assertTextContains("27")
+            compose.onNodeWithContentDescription("Backspace").performClick()
+            minute.assertTextContains("7")
+            tap("1")
+            minute.assertTextContains("17")
+            cursor.performClick()
+            cursor.assertIsOff()
+            minute.performClick()
+            tap("4")
+            tap("5")
+            minute.assertTextContains("45")
+            assertEquals(original, bounds())
             save.performClick()
             compose.runOnIdle { assertEquals(LocalTime.of(21, 45), result) }
         } finally {
-            prefs.edit { putBoolean("pillClock24Hour", previous) }
+            prefs.edit {
+                putBoolean("pillClock24Hour", previous)
+                putBoolean("pillKeypadCursor", previousCursor)
+            }
         }
     }
 }

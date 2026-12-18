@@ -68,7 +68,7 @@ class CareDeviceTest {
             pressDigit("2")
             pressDigit("4")
             compose.onNodeWithText("Set time").assertIsNotEnabled()
-            compose.onNodeWithText("Hour").performClick()
+            compose.onNodeWithText("Hour", useUnmergedTree = true).performClick()
             pressDigit("0")
             pressDigit("9")
             compose.onNodeWithText("Set time").performClick()

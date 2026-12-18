@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -20,6 +21,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
@@ -29,7 +31,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.edit
@@ -39,6 +44,8 @@ import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
+
+private val inputSize = 304.dp
 
 private fun displayHour(hour: Int, use24Hour: Boolean): String =
     if (use24Hour) twoDigits(hour) else ((hour + 11) % 12 + 1).toString()
@@ -55,7 +62,9 @@ internal fun PillTimeDialog(
     var pm by rememberSaveable { mutableStateOf(initial.hour >= 12) }
     var editingHour by rememberSaveable { mutableStateOf(true) }
     var keypad by rememberSaveable { mutableStateOf(false) }
-    var replace by rememberSaveable { mutableStateOf(true) }
+    var showCursor by rememberSaveable { mutableStateOf(prefs.getBoolean("pillKeypadCursor", true)) }
+    // A label tap replaces the whole field. A digit tap chooses a specific edit position.
+    var cursor by rememberSaveable { mutableStateOf<Int?>(null) }
     var hour by rememberSaveable { mutableStateOf(displayHour(initial.hour, use24Hour)) }
     var minute by rememberSaveable { mutableStateOf(twoDigits(initial.minute)) }
     val hourRange = if (use24Hour) 0..23 else 1..12
@@ -64,23 +73,38 @@ internal fun PillTimeDialog(
     val hourOfDay = validHour?.let { if (use24Hour) it else it % 12 + if (pm) 12 else 0 }
     val selection = if (hourOfDay != null && validMinute != null) LocalTime.of(hourOfDay, validMinute) else null
 
-    fun selectField(isHour: Boolean) {
+    val shownHour = if ((keypad && editingHour) || hourOfDay == null) hour else displayHour(hourOfDay, use24Hour)
+    val shownMinute = if ((keypad && !editingHour) || validMinute == null) minute else twoDigits(validMinute)
+
+    fun selectField(isHour: Boolean, position: Int? = null) {
+        if (isHour) hour = shownHour else minute = shownMinute
         editingHour = isHour
-        replace = true
+        cursor = position
     }
 
     fun enter(digits: String) {
         val current = if (editingHour) hour else minute
+        val at = cursor ?: current.length
         val next = when {
-            digits.isEmpty() -> current.dropLast(1)
-            replace || digits == "00" -> digits
-            current.length + digits.length <= 2 -> current + digits
+            digits.isEmpty() -> {
+                if (at == 0) return
+                cursor = at - 1
+                current.removeRange(at - 1, at)
+            }
+            cursor == null || digits == "00" -> {
+                cursor = digits.length
+                digits
+            }
+            at < 2 -> {
+                cursor = at + 1
+                // Insert into a partial field or overwrite the digit to the right in a full one.
+                current.replaceRange(at, if (current.length == 2) at + 1 else at, digits)
+            }
             else -> return
         }
-        replace = false
         if (editingHour) {
             hour = next
-            if (next.length == 2 && next.toInt() in hourRange) selectField(false)
+            if (cursor == 2 && next.toInt() in hourRange) selectField(false)
         } else minute = next
     }
 
@@ -88,13 +112,18 @@ internal fun PillTimeDialog(
     Dialog(onDismissRequest = dismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         LaunchedEffect(keypad) { if (keypad) focus.requestFocus() }
         Surface(
-            modifier = Modifier.widthIn(max = 444.dp).fillMaxWidth().padding(12.dp)
+            modifier = Modifier.widthIn(max = 504.dp).fillMaxWidth().padding(12.dp)
                 .onPreviewKeyEvent { event ->
                     if (!keypad || event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                     val digit = event.utf16CodePoint.toChar()
                     when {
                         digit in '0'..'9' -> enter(digit.toString())
                         event.key == Key.Backspace -> enter("")
+                        event.key == Key.DirectionLeft || event.key == Key.DirectionRight -> {
+                            val length = if (editingHour) hour.length else minute.length
+                            val step = if (event.key == Key.DirectionLeft) -1 else 1
+                            cursor = ((cursor ?: length) + step).coerceIn(0, length)
+                        }
                         else -> return@onPreviewKeyEvent false
                     }
                     true
@@ -103,7 +132,7 @@ internal fun PillTimeDialog(
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
             Column(
-                Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
+                Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 18.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -114,31 +143,49 @@ internal fun PillTimeDialog(
                             pm = it.hour >= 12
                             use24Hour = !use24Hour
                             hour = displayHour(it.hour, use24Hour)
-                            replace = true
+                            cursor = null
                             prefs.edit { putBoolean("pillClock24Hour", use24Hour) }
                         }
                     }) { Text(if (use24Hour) "Use 12-hour format" else "Use 24-hour format") }
                 }
-                Text(
-                    when {
-                        validHour == null -> if (use24Hour) "Enter an hour from 00 to 23." else "Enter an hour from 1 to 12."
-                        validMinute == null -> "Enter minutes from 00 to 59."
-                        else -> "Tap Hour or Minute to edit."
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (selection == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        when {
+                            validHour == null -> if (use24Hour) "Enter an hour from 00 to 23." else "Enter an hour from 1 to 12."
+                            validMinute == null -> "Enter minutes from 00 to 59."
+                            else -> "Tap Hour or Minute to edit."
+                        },
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (selection == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(
+                        Modifier.heightIn(min = 48.dp).toggleable(showCursor, role = Role.Checkbox) {
+                            showCursor = it
+                            cursor = null
+                            prefs.edit { putBoolean("pillKeypadCursor", it) }
+                        },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(checked = showCursor, onCheckedChange = null)
+                        Text("Keypad cursor", Modifier.padding(start = 6.dp), style = MaterialTheme.typography.labelMedium)
+                    }
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth().selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    val shownHour = if (hourOfDay == null) hour else displayHour(hourOfDay, use24Hour)
-                    ClockField("Hour", shownHour, editingHour, validHour == null, Modifier.weight(1f)) { selectField(true) }
+                    val caret = if (keypad && showCursor) cursor ?: (if (editingHour) hour else minute).length else null
+                    ClockField(
+                        "Hour", shownHour, editingHour, validHour == null, Modifier.weight(1f),
+                        keypad && showCursor, caret, reduceMotion,
+                    ) { selectField(true, it) }
                     Text(":", Modifier.padding(top = 20.dp), style = MaterialTheme.typography.displaySmall)
-                    ClockField("Minute", validMinute?.let(::twoDigits) ?: minute, !editingHour, validMinute == null, Modifier.weight(1f)) {
-                        selectField(false)
-                    }
+                    ClockField(
+                        "Minute", shownMinute, !editingHour, validMinute == null, Modifier.weight(1f),
+                        keypad && showCursor, caret, reduceMotion,
+                    ) { selectField(false, it) }
                 }
                 ClockRow {
                     Text(selection?.let(::timeOfDay).orEmpty(), style = MaterialTheme.typography.titleLarge)
@@ -146,13 +193,13 @@ internal fun PillTimeDialog(
                         pm = afternoon
                         if (use24Hour && hourOfDay != null) {
                             hour = twoDigits(hourOfDay % 12 + if (afternoon) 12 else 0)
-                            if (editingHour) replace = true
+                            if (editingHour) cursor = null
                         }
                     }
                 }
                 Crossfade(
                     targetState = keypad,
-                    modifier = Modifier.fillMaxWidth().height(256.dp),
+                    modifier = Modifier.fillMaxWidth().height(inputSize),
                     animationSpec = tween(if (reduceMotion) 0 else 160),
                     label = "Pill time input",
                 ) { showKeys ->
@@ -169,11 +216,11 @@ internal fun PillTimeDialog(
                 }
                 ClockRow {
                     TextButton(enabled = selection != null, onClick = {
+                        selectField(editingHour)
                         keypad = !keypad
-                        replace = true
                     }) { Text(if (keypad) "Use dial" else "Use keypad") }
                     TextButton(onClick = dismiss) { Text("Cancel") }
-                    Button(enabled = selection != null, onClick = { selection?.let(select) }) { Text("Set time") }
+                    Button(modifier = Modifier.heightIn(min = 48.dp), enabled = selection != null, onClick = { selection?.let(select) }) { Text("Set time") }
                 }
             }
         }
@@ -197,7 +244,10 @@ private fun ClockField(
     selected: Boolean,
     invalid: Boolean,
     modifier: Modifier,
-    onSelect: () -> Unit,
+    keypad: Boolean,
+    caret: Int?,
+    reduceMotion: Boolean,
+    onSelect: (Int?) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val outline = when {
@@ -207,17 +257,63 @@ private fun ClockField(
     }
     Surface(
         selected = selected,
-        onClick = onSelect,
+        onClick = { onSelect(null) },
         modifier = modifier,
         shape = MaterialTheme.shapes.large,
         color = if (selected) colors.surface else colors.surfaceContainerLow,
         border = BorderStroke(if (selected) 2.dp else 1.dp, outline),
     ) {
-        Column(Modifier.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(label, style = MaterialTheme.typography.labelLarge, color = if (selected || invalid) outline else colors.onSurfaceVariant)
-            Text(value.ifEmpty { "–" }, style = MaterialTheme.typography.displayMedium, color = if (invalid) colors.error else colors.onSurface)
+            ClockDigits(value, invalid, if (selected) caret else null, reduceMotion, if (keypad) onSelect else null)
         }
     }
+}
+
+@Composable
+private fun ClockDigits(
+    value: String,
+    invalid: Boolean,
+    caret: Int?,
+    reduceMotion: Boolean,
+    position: ((Int) -> Unit)?,
+) {
+    val colors = MaterialTheme.colorScheme
+    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    var visible by remember { mutableStateOf(true) }
+    LaunchedEffect(value, caret, reduceMotion) {
+        visible = true
+        if (caret != null && !reduceMotion) {
+            while (true) {
+                delay(500)
+                visible = !visible
+            }
+        }
+    }
+    val move by rememberUpdatedState(position)
+    fun place(point: Offset) {
+        layout?.let { move?.invoke(it.getOffsetForPosition(point).coerceIn(0, value.length)) }
+    }
+    val touch = if (position == null) Modifier else Modifier
+        .pointerInput(value) { detectTapGestures { place(it) } }
+        .pointerInput(value) {
+            detectHorizontalDragGestures(onDragStart = { place(it) }) { change, _ -> place(change.position) }
+        }
+    Text(
+        value.ifEmpty { "–" },
+        modifier = Modifier.fillMaxWidth().then(touch).drawWithContent {
+            drawContent()
+            val text = layout
+            if (caret != null && visible && text != null) {
+                val x = text.getCursorRect(caret.coerceAtMost(text.layoutInput.text.length)).left
+                drawLine(colors.primary, Offset(x, size.height * 0.1f), Offset(x, size.height * 0.9f), 2.dp.toPx())
+            }
+        },
+        onTextLayout = { layout = it },
+        textAlign = TextAlign.Center,
+        style = MaterialTheme.typography.displayMedium,
+        color = if (invalid) colors.error else colors.onSurface,
+    )
 }
 
 @Composable
@@ -239,7 +335,7 @@ private fun TimeKeypad(enter: (String) -> Unit) {
                             contentColor = if (number) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onPrimary,
                         ),
                     ) {
-                        Text(digits.ifEmpty { "⌫" }, style = MaterialTheme.typography.headlineSmall)
+                        Text(digits.ifEmpty { "⌫" }, style = MaterialTheme.typography.headlineMedium)
                     }
                 }
             }
@@ -269,7 +365,7 @@ private fun PeriodSwitch(pm: Boolean?, onChange: (Boolean) -> Unit) {
             Box(
                 Modifier.background(if (selected) colors.primary else colors.surfaceContainerLow, CircleShape)
                     .selectable(selected, enabled = pm != null, role = Role.RadioButton) { onChange(afternoon) }
-                    .sizeIn(minWidth = 76.dp, minHeight = 48.dp).padding(horizontal = 8.dp),
+                    .sizeIn(minWidth = 84.dp, minHeight = 52.dp).padding(horizontal = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(label, style = MaterialTheme.typography.titleMedium, color = if (selected) colors.onPrimary else colors.onSurface)
@@ -296,7 +392,7 @@ private fun ClockDial(editingHour: Boolean, value: Int, select: (Int) -> Unit) {
     val steps = if (editingHour) 12 else 60
     val latestSelect by rememberUpdatedState(select)
     BoxWithConstraints(
-        Modifier.widthIn(max = 256.dp).fillMaxWidth().aspectRatio(1f)
+        Modifier.widthIn(max = inputSize).fillMaxWidth().aspectRatio(1f)
             .background(colors.surfaceContainerLow, CircleShape)
             .selectableGroup()
             .pointerInput(steps) {
@@ -333,7 +429,7 @@ private fun ClockDial(editingHour: Boolean, value: Int, select: (Int) -> Unit) {
                     },
                 contentAlignment = Alignment.Center,
             ) {
-                Text(label, color = if (option == value) colors.onPrimary else colors.onSurface)
+                Text(label, style = MaterialTheme.typography.titleLarge, color = if (option == value) colors.onPrimary else colors.onSurface)
             }
         }
     }
