@@ -25,6 +25,14 @@ The personal estimate needs five logged starts. Future reminders follow the medi
 
 **Log start** opens today's check-in for review. Save explicitly or cancel. **In 2 hours** defers a reminder when there is enough time left today. **Dismiss** closes that alert. Changing a start replaces future alarms, and the receiver checks encrypted personal history again before posting. The device rebuilds the schedule after reboot or a clock change. Test history never schedules alerts. The schedule preferences stay on this device.
 
+### Daily window
+
+**Settings → Next period → First unlock of the day** is independent of the timed reminders. Allow **Appear on top** for the installed app when Android prompts. **Preview daily window** displays the card in the app without using up today's check-in.
+
+The optional [foreground service](https://developer.android.com/develop/background-work/services/fgs/service-types#special-use) listens for Android’s [user-present broadcast](https://developer.android.com/reference/android/content/Intent#ACTION_USER_PRESENT). Its ongoing notification includes **Stop**, which turns off this feature. The app requests a restart after reboot and app replacement. Force-stopping the app or restricting background operation may prevent delivery. Reopen the app to resume if the switch is still on.
+
+After the first unlock it observes each local day, the app reads the encrypted personal store and opens a themed window over the current app. It displays the personal estimate if available and a check-in prompt otherwise. Someone looking at your unlocked screen may see the estimate. The window closes on screen off, dismissal, opening the app or after one minute. A device-local day marker avoids repeats. The window does not store a log of unlock times, send data or create period records.
+
 ## Pattern settings and developer mode
 
 In **Settings → Your pattern**, set usual period length (1–14 days) and cycle length (15–90 days). Defaults are five and 28 days; these are editable preferences, not a diagnosis. The calendar marks expected period days with ◇, separately from recorded bleeding. These markers stop at the preferred duration or an explicit no-bleeding/spotting entry; they never create records or appear as observed bleeding in exports. Pattern preferences remain device-local and are not included in portable history backups.

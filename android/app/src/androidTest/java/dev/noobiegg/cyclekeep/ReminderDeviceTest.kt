@@ -91,6 +91,37 @@ class ReminderDeviceTest {
         }
     }
 
+    @Test fun allFourDeliveryAndDismissActions() {
+        val model = ready()
+        assumeTrue(model.entries.isEmpty() && !model.reminderPlan.enabled && !model.hasPrevious)
+        val store = LocalStore(app)
+        val original = model.reminderPlan
+        val id = CycleReminders.LIVE_ID
+        try {
+            compose.runOnUiThread {
+                compose.activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                model.chooseReminders(ReminderPlan(enabled = true, hour = 0))
+            }
+            for (stage in ReminderStage.entries) {
+                val estimate = LocalDate.now().minusDays(stage.days)
+                store.save((5L downTo 1L).map { DayEntry(estimate.minusDays(28 * it), Flow.UNKNOWN, true) })
+                app.sendBroadcast(Intent(app, ReminderReceiver::class.java)
+                    .setAction(CycleReminders.FIRE).putExtra("stage", stage.name))
+                compose.waitUntil(10000) { notification(id) != null }
+                val live = requireNotNull(notification(id))
+                assertEquals(stage.title, live.extras.getString(Notification.EXTRA_TITLE))
+                assertEquals(stage.body(estimate), live.extras.getString(Notification.EXTRA_TEXT))
+                assertEquals(Notification.VISIBILITY_SECRET, live.visibility)
+                live.actions.single { it.title.toString() == "Dismiss" }.actionIntent.send()
+                compose.waitUntil(5000) { notification(id) == null }
+            }
+        } finally {
+            compose.runOnUiThread { model.chooseReminders(original) }
+            store.save(emptyList())
+            manager.cancel(id)
+        }
+    }
+
     @Test fun recheckEncryptedStartsAndOpenConfirmation() {
         val model = ready()
         // Only seed a fresh, disposable lab installation.
