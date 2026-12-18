@@ -127,6 +127,14 @@ internal class CycleReminders(private val context: Context) {
         return true
     }
 
+    fun personalForecast(today: LocalDate): PeriodForecast? {
+        val store = LocalStore(context)
+        val target = store.pendingUpdateTarget()
+        if (target != null && context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode >= target) return null
+        val starts = store.load().mapNotNull { if (it.periodStart) it.date else null }
+        return PeriodForecaster.forecast(starts, today)
+    }
+
     /** Re-read encrypted personal history before delivery, even if the app process was killed. */
     fun handle(intent: Intent) {
         if (intent.action == DISMISS) {
@@ -135,13 +143,9 @@ internal class CycleReminders(private val context: Context) {
         }
         val plan = read()
         if (!plan.enabled || !allowed()) return
-        val store = LocalStore(context)
-        val target = store.pendingUpdateTarget()
-        if (target != null && context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode >= target) return
-        val starts = store.load().mapNotNull { if (it.periodStart) it.date else null }
         val now = ZonedDateTime.now()
         val today = now.toLocalDate()
-        val estimate = PeriodForecaster.forecast(starts, today).nextStart
+        val estimate = personalForecast(today)?.nextStart
         if (intent.action != FIRE && intent.action != LATER) {
             if (read() == plan) sync(estimate)
             return
@@ -166,6 +170,9 @@ class ReminderReceiver : BroadcastReceiver() {
             Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED,
             CycleReminders.FIRE, CycleReminders.LATER, CycleReminders.DISMISS -> Unit
             else -> return
+        }
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+            UnlockService.resumeIfEnabled(context, boot = intent.action == Intent.ACTION_BOOT_COMPLETED)
         }
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {

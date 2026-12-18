@@ -78,7 +78,23 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    internal var dailyWindow by mutableStateOf(UnlockService.enabled(application)); private set
+
+    internal fun chooseDailyWindow(enabled: Boolean) {
+        if (developerMode) return
+        if (!UnlockService.setEnabled(getApplication(), enabled)) {
+            message = "Allow Cyclekeep to appear on top to use the daily window."
+        }
+        dailyWindow = UnlockService.enabled(getApplication())
+    }
+
     internal fun checkReminderPermission() {
+        val app = getApplication<Application>()
+        dailyWindow = UnlockService.enabled(app)
+        if (dailyWindow && !android.provider.Settings.canDrawOverlays(app)) {
+            UnlockService.setEnabled(app, false)
+            dailyWindow = false
+        }
         val allowed = reminders.allowed()
         if (allowed == remindersAllowed) return
         remindersAllowed = allowed

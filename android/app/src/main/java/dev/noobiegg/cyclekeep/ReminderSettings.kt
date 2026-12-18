@@ -3,6 +3,7 @@ package dev.noobiegg.cyclekeep
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -13,6 +14,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
@@ -96,6 +102,10 @@ internal fun ReminderSettings(model: TrackerViewModel) {
             OutlinedButton(onClick = { model.example = ReminderStage.FIVE }, modifier = Modifier.fillMaxWidth()) {
                 Text("Preview notifications")
             }
+            if (!model.developerMode) {
+                HorizontalDivider()
+                DailyWindowSettings(model)
+            }
             if (!model.remindersAllowed) {
                 TextButton(onClick = { context.startActivity(notificationSettings(context.packageName)) }) {
                     Text("Android notification settings")
@@ -136,4 +146,28 @@ internal fun ReminderExampleDialog(model: TrackerViewModel) {
         confirmButton = { Button(onClick = send) { Text("Send example") } },
         dismissButton = { TextButton(onClick = { model.example = null }) { Text("Close") } },
     )
+}
+
+@Composable
+private fun DailyWindowSettings(model: TrackerViewModel) {
+    val context = LocalContext.current
+    var preview by remember { mutableStateOf(false) }
+    val overlay = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        model.chooseDailyWindow(true)
+    }
+    SettingSwitch("First unlock of the day",
+        "Show a private check-in window over other apps after you unlock. This runs in the background with a Stop control.",
+        model.dailyWindow) { enabled ->
+        if (!enabled || Settings.canDrawOverlays(context)) {
+            model.chooseDailyWindow(enabled)
+        } else {
+            overlay.launch(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + context.packageName)))
+        }
+    }
+    TextButton(onClick = { preview = true }) { Text("Preview daily window") }
+    if (preview) {
+        Dialog(onDismissRequest = { preview = false }) {
+            DailyCard(model.today, model.forecast ?: PeriodForecast(0), { preview = false }, { preview = false })
+        }
+    }
 }

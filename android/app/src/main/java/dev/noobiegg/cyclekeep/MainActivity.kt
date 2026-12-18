@@ -42,6 +42,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         model.refreshToday()
         model.checkReminderPermission()
+        if (model.dailyWindow) UnlockService.resumeIfEnabled(this)
         model.checkForUpdates()
     }
 
