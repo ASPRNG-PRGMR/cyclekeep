@@ -17,6 +17,11 @@ android {
         versionName = "0.2.8"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
+    // Opt-in, isolated instrumentation target for offline forecast and storage tests.
+    if (providers.gradleProperty("forecastLab").isPresent) {
+        buildTypes.getByName("debug") { applicationIdSuffix = ".forecastlab" }
+        sourceSets.getByName("debug").manifest.srcFile("src/forecastLab/AndroidManifest.xml")
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
