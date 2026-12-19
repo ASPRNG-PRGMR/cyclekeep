@@ -24,7 +24,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
-/** Listens locally while the user has opted in. No polling, screen wake or lock-screen window. */
+/** Listens locally while the user has opted in. Never wakes the display or shows on the lock screen. */
 class UnlockService : Service() {
     companion object {
         private const val CHANNEL = "daily-check-in"
@@ -53,19 +53,21 @@ class UnlockService : Service() {
             return runCatching {
                 val intent = Intent(context, UnlockService::class.java)
                 if (boot) intent.action = BOOT
-                ContextCompat.startForegroundService(context, intent) != null
+                ContextCompat.startForegroundService(context, intent)
+                true
             }.getOrDefault(false)
         }
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var unlockCheck: Job? = null
     private var pending: Job? = null
     private var window: CheckInWindow? = null
 
     private val events = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
-                Intent.ACTION_USER_PRESENT -> onUnlock()
+                Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> awaitUnlock()
                 Intent.ACTION_SCREEN_OFF -> dismiss()
             }
         }
@@ -88,6 +90,7 @@ class UnlockService : Service() {
             .addAction(Notification.Action.Builder(null, "Stop", stop).build())
             .build())
         ContextCompat.registerReceiver(this, events, IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_USER_PRESENT)
             addAction(Intent.ACTION_SCREEN_OFF)
         }, ContextCompat.RECEIVER_NOT_EXPORTED)
@@ -100,7 +103,7 @@ class UnlockService : Service() {
             return START_NOT_STICKY
         }
         // Credential-protected boot completion can follow the first unlock broadcast.
-        if (intent?.action == BOOT) onUnlock()
+        if (intent?.action == BOOT) awaitUnlock()
         return START_STICKY
     }
 
@@ -110,14 +113,32 @@ class UnlockService : Service() {
             !keyguard.isKeyguardLocked && !keyguard.isDeviceLocked
     }
 
-    internal fun onUnlock() {
+    private fun shownToday() =
+        prefs(this).getLong("lastShown", Long.MIN_VALUE) == LocalDate.now().toEpochDay()
+
+    private fun awaitUnlock() {
+        if (shownToday()) return
+        unlockCheck?.cancel()
+        unlockCheck = scope.launch {
+            // Samsung can still report the keyguard during the wake transition. Watch only
+            // this transition. USER_PRESENT starts a fresh check even after a long lock.
+            for (wait in listOf(0L, 150L, 300L, 500L, 1000L, 2000L, 4000L, 8000L, 16000L)) {
+                delay(wait)
+                if (unlocked()) {
+                    onUnlock()
+                    return@launch
+                }
+            }
+        }
+    }
+
+    private fun onUnlock() {
         val today = LocalDate.now()
         if (!enabled(this) || !Settings.canDrawOverlays(this)) {
             setEnabled(this, false)
             return
         }
-        if (pending?.isActive == true || window != null || !unlocked() ||
-            prefs(this).getLong("lastShown", Long.MIN_VALUE) == today.toEpochDay()) return
+        if (pending?.isActive == true || window != null || !unlocked() || shownToday()) return
         pending = scope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching { CycleReminders(this@UnlockService).personalForecast(today) }.getOrNull()
@@ -133,6 +154,7 @@ class UnlockService : Service() {
     }
 
     private fun dismiss() {
+        unlockCheck?.cancel()
         pending?.cancel()
         window?.close()
         window = null

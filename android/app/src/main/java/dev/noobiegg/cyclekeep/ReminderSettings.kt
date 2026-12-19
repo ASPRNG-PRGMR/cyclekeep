@@ -3,9 +3,9 @@ package dev.noobiegg.cyclekeep
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.core.net.toUri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -161,7 +161,7 @@ private fun DailyWindowSettings(model: TrackerViewModel) {
         if (!enabled || Settings.canDrawOverlays(context)) {
             model.chooseDailyWindow(enabled)
         } else {
-            overlay.launch(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + context.packageName)))
+            overlay.launch(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, "package:${context.packageName}".toUri()))
         }
     }
     TextButton(onClick = { preview = true }) { Text("Preview daily window") }
