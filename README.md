@@ -2,15 +2,17 @@
 
 A private period tracker that keeps your history on your own devices, with a recoverable copy on your laptop.
 
-**Status: native Android public preview, v0.2.8.** Cyclekeep keeps health history on the device in an Android app for phones and tablets in [`android/`](android/README.md). Galaxy Watch 4 support is still planned. Laptop recovery uses manually exported files.
+**Status: native Android public preview, v0.2.9.** Cyclekeep keeps health history on the device in an Android app for phones and tablets in [`android/`](android/README.md). Galaxy Watch 4 support is still planned. Laptop recovery uses manually exported files.
 
 ## Download
 
-[Download v0.2.8](https://github.com/ASPRNG-PRGMR/cyclekeep/releases/tag/v0.2.8). Android 10 or newer is required. The release page includes the signed APK and checksums. If you have v0.2.2 or newer, you can update from **Settings → App updates**.
+[Download v0.2.9](https://github.com/ASPRNG-PRGMR/cyclekeep/releases/tag/v0.2.9). Android 10 or newer is required. The release page includes the signed APK and checksums. If you have v0.2.2 or newer, you can update from **Settings → App updates**.
 
 ## Android app
 
 The app includes dated period starts and phase changes, an emoji calendar, optional daily bleeding and notes, history, Sumi-inspired navigation, encrypted local storage, backup/restore with optional passphrase protection, and optional readable CSV export. Mark a phase once and the calendar carries it forward until the next change; bleeding on intervening days is not assumed. It starts empty, offers next-period estimates after four completed recorded cycles, and makes no phase or ovulation predictions. Pattern preferences and an isolated developer sandbox are available in Settings. Update checks contact GitHub, and APK downloads start only when chosen; health history is never uploaded. There is no account or automatic cloud backup; a separate app lock is not included.
+
+You can opt into next-period notifications and a daily check-in window separately. The window appears over other apps after the first unlock of the day. Enable Developer mode in Settings to test either feature with example dates.
 
 Build and install on the authorised wireless ADB device:
 
