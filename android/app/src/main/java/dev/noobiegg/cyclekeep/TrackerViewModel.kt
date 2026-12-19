@@ -434,39 +434,44 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         val logs = care.doses.filterNot { it.planId == plan.id && it.date == date }
         saveCare(care.copy(doses = if (status == null) logs else logs + PillLog(plan.id, date, status)))
     }
+    private fun installedVersion(): String {
+        val app = getApplication<Application>()
+        return requireNotNull(app.packageManager.getPackageInfo(app.packageName, 0).versionName)
+    }
+
     fun checkForUpdates(manual: Boolean = false) {
         if (updateChecking || updateStage != null) return
-        val app = getApplication<Application>()
-        val version = app.packageManager.getPackageInfo(app.packageName, 0).versionName ?: return
-        val now = System.currentTimeMillis()
-        val recent = prefs.getString("lastUpdateCheckVersion", null) == version &&
-            now - prefs.getLong("lastUpdateCheck", 0L) in 0 until 24 * 60 * 60 * 1000L
-        if (!manual && recent) {
-            if (availableUpdate == null) {
-                val cached = prefs.getString("cachedUpdate", null)
-                availableUpdate = cached?.let { runCatching { ReleaseUpdates.parse(it, version) }.getOrNull() }
-            }
-            return
-        }
-        prefs.edit { putLong("lastUpdateCheck", now); putString("lastUpdateCheckVersion", version) }
+        val version = installedVersion()
+        if (!manual && ReleaseUpdates.canSkipCheck(
+                version, prefs.getString("lastCurrentVersion", null),
+                System.currentTimeMillis() - prefs.getLong("lastUpdateCheck", 0L)
+            )) return
+
+        val review = manual && availableUpdate != null
         updateChecking = true
         viewModelScope.launch {
             try {
-                val response = withContext(Dispatchers.IO) { ReleaseUpdates.fetchLatest() }
-                val latest = ReleaseUpdates.parse(response, version)
+                val latest = withContext(Dispatchers.IO) { ReleaseUpdates.latest(version) }
                 availableUpdate = latest
-                prefs.edit { putString("cachedUpdate", response.takeIf { latest != null }) }
+                prefs.edit {
+                    remove("cachedUpdate")
+                    remove("lastUpdateCheckVersion")
+                    putString("lastCurrentVersion", version.takeIf { latest == null })
+                    putLong("lastUpdateCheck", System.currentTimeMillis())
+                }
                 if (manual && latest == null) message = "You have the latest published release."
-            } catch (error: Exception) {
+                if (review && latest != null && !busy && !loadError && !developerMode && updateStage == null) {
+                    updateDetail = null
+                    portableUpdateBackupSaved = false
+                    updateStage = UpdateStage.REVIEW
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                availableUpdate = null
                 if (manual) message = "Couldn’t check GitHub for updates. Check your connection and try again."
             } finally { updateChecking = false }
         }
-    }
-    fun reviewUpdate() {
-        if (busy || loadError || developerMode || updateChecking || availableUpdate == null || updateStage != null) return
-        updateDetail = null
-        portableUpdateBackupSaved = false
-        updateStage = UpdateStage.REVIEW
     }
 
     fun dismissUpdate() {
@@ -483,7 +488,19 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         updateStage = UpdateStage.DOWNLOADING
         viewModelScope.launch {
             try {
-                downloadedUpdate = withContext(Dispatchers.IO) { ReleaseUpdates.downloadAndVerify(getApplication(), update) }
+                // A review can stay open across releases, including while exporting a backup.
+                val latest = withContext(Dispatchers.IO) { ReleaseUpdates.latest(installedVersion()) }
+                availableUpdate = latest
+                if (latest == null) {
+                    failUpdate("No compatible update is currently available. Check again later.")
+                    return@launch
+                }
+                if (latest != update) {
+                    updateDetail = "The release changed. Review the latest version before proceeding."
+                    updateStage = UpdateStage.REVIEW
+                    return@launch
+                }
+                downloadedUpdate = withContext(Dispatchers.IO) { ReleaseUpdates.downloadAndVerify(getApplication(), latest) }
                 if (canInstallUpdates()) prepareUpdateInstallation()
                 else updateStage = UpdateStage.NEED_PERMISSION
             } catch (error: CancellationException) {

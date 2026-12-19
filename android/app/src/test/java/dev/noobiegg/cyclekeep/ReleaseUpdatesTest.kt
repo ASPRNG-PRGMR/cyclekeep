@@ -15,6 +15,26 @@ class ReleaseUpdatesTest {
             .put("assets", JSONArray().put(asset))
     }
 
+    @Test fun skipsIntermediateReleasesAndRefreshesAnOlderOffer() {
+        var published = "v0.2.8"
+        val fetch = { release(published).toString() }
+        assertEquals("0.2.8", ReleaseUpdates.latest("0.2.7", fetch)?.version)
+        published = "v0.2.10"
+        val latest = ReleaseUpdates.latest("0.2.7", fetch)!!
+        assertEquals("0.2.10", latest.version)
+        assertTrue(latest.apkUrl.endsWith("/v0.2.10/cyclekeep-0.2.10.apk"))
+        assertEquals(latest, ReleaseUpdates.latest("0.2.9", fetch))
+        assertNull(ReleaseUpdates.latest("0.2.10", fetch))
+    }
+
+    @Test fun onlyRecentUpToDateChecksSuppressAutomaticRefresh() {
+        assertFalse(ReleaseUpdates.canSkipCheck("0.2.7", null, 100))
+        assertFalse(ReleaseUpdates.canSkipCheck("0.2.7", "0.2.6", 100))
+        assertTrue(ReleaseUpdates.canSkipCheck("0.2.7", "0.2.7", 100))
+        assertFalse(ReleaseUpdates.canSkipCheck("0.2.7", "0.2.7", 86_400_000))
+        assertFalse(ReleaseUpdates.canSkipCheck("0.2.7", "0.2.7", -1))
+    }
+
     @Test fun acceptsOnlyNewerPublishedApkWithValidDigest() {
         val update = ReleaseUpdates.parse(release().toString(), "0.2.1")!!
         assertEquals("0.2.2", update.version)

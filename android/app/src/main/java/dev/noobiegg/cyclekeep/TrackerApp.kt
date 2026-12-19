@@ -581,14 +581,14 @@ private fun AppUpdateCard(model: TrackerViewModel) {
         Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("App updates", style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Serif)
             val detail = when {
-                update == null -> "Cyclekeep checks GitHub for releases when you open the app, at most once a day."
+                update == null -> "Cyclekeep checks GitHub daily when you open the app. You can check again anytime."
                 model.developerMode -> "Exit developer mode to update Cyclekeep."
-                else -> "Review the update and backup options."
+                else -> "Cyclekeep checks for the latest release before you review the update and backup options."
             }
             if (update != null) Text("Cyclekeep v${update.version} is available", style = MaterialTheme.typography.titleMedium)
             Text(detail, style = MaterialTheme.typography.bodyMedium)
             Button(
-                onClick = { if (update == null) model.checkForUpdates(manual = true) else model.reviewUpdate() },
+                onClick = { model.checkForUpdates(manual = true) },
                 enabled = !model.updateChecking && model.updateStage == null &&
                     (update == null || (!model.busy && !model.developerMode)),
             ) { Text(label) }

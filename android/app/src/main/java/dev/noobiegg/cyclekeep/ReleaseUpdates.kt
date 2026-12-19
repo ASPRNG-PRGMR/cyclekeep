@@ -44,9 +44,18 @@ object ReleaseUpdates {
         return null
     }
 
-    fun fetchLatest(): String {
+    // Only a successful check with no update can suppress a later automatic check.
+    fun canSkipCheck(installed: String, lastCurrentVersion: String?, elapsedMillis: Long): Boolean =
+        installed == lastCurrentVersion && elapsedMillis in 0 until 24 * 60 * 60 * 1000L
+
+    fun latest(installed: String, fetch: () -> String = ::fetchLatest): ReleaseUpdate? =
+        parse(fetch(), installed)
+
+    private fun fetchLatest(): String {
         val connection = URL(API_URL).openConnection() as HttpsURLConnection
         connection.instanceFollowRedirects = false
+        connection.useCaches = false
+        connection.setRequestProperty("Cache-Control", "no-cache")
         connection.connectTimeout = 12_000
         connection.readTimeout = 12_000
         connection.setRequestProperty("Accept", "application/vnd.github+json")
