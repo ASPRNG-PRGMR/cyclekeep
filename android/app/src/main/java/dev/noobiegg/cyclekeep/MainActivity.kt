@@ -66,7 +66,10 @@ class MainActivity : ComponentActivity() {
                 val lightBar = MaterialTheme.colorScheme.surfaceContainer.luminance() > 0.5f
                 SideEffect {
                     window.isNavigationBarContrastEnforced = false
-                    WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightNavigationBars = lightBar
+                    WindowCompat.getInsetsController(window, window.decorView).apply {
+                        isAppearanceLightNavigationBars = lightBar
+                        isAppearanceLightStatusBars = lightBar
+                    }
                 }
                 TrackerApp(model)
             }

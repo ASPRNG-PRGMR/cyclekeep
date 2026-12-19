@@ -1,3 +1,19 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="48dp" android:height="48dp" android:viewportWidth="48" android:viewportHeight="48">
-    <path android:fillColor="@android:color/transparent" android:strokeColor="#FFFFFF" android:strokeWidth="2.5" android:strokeLineCap="round" android:pathData="M32,13A14,14 0,1 0,36 31M20,29C19,19 25,14 34,15C34,24 29,29 20,29M20,29L29,20" />
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="1254" android:viewportHeight="1254">
+    <!-- Solid silhouette for notification and themed launcher icons. -->
+    <path android:fillColor="#FFFFFF" android:pathData="
+        M275,890 C-4,553 232,128 630,128
+        C906,128 1102,340 1102,608
+        C1102,1002 647,1244 299,991
+        Q268,961 306,946 C413,929 427,871 476,780
+        C566,616 748,536 803,292
+        C930,661 755,795 539,822
+        C449,832 477,939 369,970
+        C703,1146 1036,913 1036,608
+        C1036,374 853,196 630,196
+        C297,196 71,552 275,890 Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="
+        M438,777 C285,423 683,423 803,292
+        C767,470 509,563 438,777 Z" />
 </vector>

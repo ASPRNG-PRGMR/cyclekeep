@@ -1,15 +1,50 @@
 package dev.noobiegg.cyclekeep
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.unit.Dp
+
+@Composable
+internal fun CyclekeepLogo(size: Dp) {
+    val resources = LocalResources.current
+    val pixels = with(LocalDensity.current) { size.roundToPx().coerceAtLeast(1) }
+    val logo = remember(resources, pixels) {
+        // Average adjacent pixels in stages so fine ring strokes survive the reduction.
+        var bitmap = BitmapFactory.decodeResource(resources, R.drawable.cyclekeep_logo)
+        var side = pixels
+        while (side * 2 < bitmap.width) side *= 2
+        while (side >= pixels) {
+            bitmap = Bitmap.createScaledBitmap(bitmap, side, side, true)
+            side /= 2
+        }
+        bitmap.asImageBitmap()
+    }
+    Image(
+        bitmap = logo,
+        contentDescription = null,
+        modifier = Modifier.size(size).clip(RoundedCornerShape(28)),
+    )
+}
 
 @Composable
 fun CyclekeepTheme(choice: String, content: @Composable () -> Unit) {
@@ -26,18 +61,24 @@ fun CyclekeepTheme(choice: String, content: @Composable () -> Unit) {
         outlineVariant = Color(0xFFD8DFD0), error = Color(0xFF914F49),
     )
     val night = darkColorScheme(
-        primary = Color(0xFFBDD4AF), onPrimary = Color(0xFF233220),
-        secondary = Color(0xFFBDD4AF), onSecondary = Color(0xFF233220),
-        secondaryContainer = Color(0xFF354A35), onSecondaryContainer = Color(0xFFE2EBD7),
-        primaryContainer = Color(0xFF354A35), onPrimaryContainer = Color(0xFFE2EBD7),
-        background = Color(0xFF141D17), onBackground = Color(0xFFE9EBE1),
-        surface = Color(0xFF1B261E), onSurface = Color(0xFFE9EBE1),
-        surfaceContainerLow = Color(0xFF233025), surfaceContainer = Color(0xFF29382A),
-        surfaceContainerHigh = Color(0xFF324332), onSurfaceVariant = Color(0xFFB8C5B2),
-        outlineVariant = Color(0xFF45523F), error = Color(0xFFF1B3A9),
+        primary = Color(0xFFF2B5C5), onPrimary = Color(0xFF41202C),
+        primaryContainer = Color(0xFF52303E), onPrimaryContainer = Color(0xFFFFDAE4),
+        secondary = Color(0xFFD6BFDE), onSecondary = Color(0xFF39263F),
+        secondaryContainer = Color(0xFF49384F), onSecondaryContainer = Color(0xFFF3DDF9),
+        background = Color(0xFF181519), onBackground = Color(0xFFF5ECEF),
+        surface = Color(0xFF221E23), onSurface = Color(0xFFF5ECEF),
+        surfaceContainerLowest = Color(0xFF120F13), surfaceContainerLow = Color(0xFF2A252B),
+        surfaceContainer = Color(0xFF302A31), surfaceContainerHigh = Color(0xFF383139),
+        surfaceContainerHighest = Color(0xFF413941), surfaceVariant = Color(0xFF4B414B),
+        onSurfaceVariant = Color(0xFFD2C3CB), outline = Color(0xFFA4959E),
+        outlineVariant = Color(0xFF564952), error = Color(0xFFFFB4A9),
     )
     val typography = Typography(
-        bodyLarge = TextStyle(fontSize = 18.sp, lineHeight = 26.sp),
+        headlineMedium = TextStyle(fontFamily = FontFamily.Serif, fontSize = 28.sp, lineHeight = 35.sp, letterSpacing = (-0.4).sp),
+        titleLarge = TextStyle(fontFamily = FontFamily.Serif, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Medium),
+        titleMedium = TextStyle(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold),
+        titleSmall = TextStyle(fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold),
+        bodyLarge = TextStyle(fontSize = 17.sp, lineHeight = 25.sp),
         bodyMedium = TextStyle(fontSize = 16.sp, lineHeight = 24.sp),
         bodySmall = TextStyle(fontSize = 14.sp, lineHeight = 20.sp),
         labelLarge = TextStyle(fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium),

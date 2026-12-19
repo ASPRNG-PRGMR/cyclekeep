@@ -20,19 +20,21 @@ class RecordFlowDeviceTest {
         val store = LocalStore(context)
         assumeTrue("Use an empty test installation", store.load().isEmpty())
         try {
+            compose.onNodeWithText("Log this day").performScrollTo().performClick()
             compose.onNodeWithText("Medium", useUnmergedTree = true).performClick()
             compose.onNodeWithContentDescription("Period started this day").performClick()
             compose.onNodeWithText("Pain, symptoms & note").performScrollTo().performClick()
             compose.onNodeWithText("A small note (optional)").performScrollTo().performTextInput("SYNTHETIC UI CHECK")
-            compose.onNodeWithText("Save today").performScrollTo().performClick()
+            compose.onNodeWithText("Save today").performScrollTo().assertIsEnabled().performClick()
             compose.waitUntil(5000) { store.load().size == 1 }
             assertTrue(store.load().single().periodStart)
             assertEquals("SYNTHETIC UI CHECK", store.load().single().note)
             compose.activityRule.scenario.recreate()
-            compose.onNodeWithText("Light", useUnmergedTree = true).performClick()
-            compose.onNodeWithText("Save today").performScrollTo().performClick()
+            compose.onNodeWithText("Edit this day").performScrollTo().performClick()
+            compose.onNodeWithText("Light").assertIsDisplayed().performClick().assertIsSelected()
+            compose.onNodeWithText("Save today").performScrollTo().assertIsEnabled().performClick()
             compose.waitUntil(5000) { store.load().single().flow == Flow.LIGHT }
-            compose.onNodeWithText("Pain, symptoms & note").performScrollTo().performClick()
+            compose.onNodeWithText("Edit this day").performScrollTo().performClick()
             compose.onNodeWithText("Delete entry").performScrollTo().performClick()
             compose.onNode(hasText("Delete entry") and hasAnyAncestor(isDialog())).performClick()
             compose.waitUntil(5000) { store.load().isEmpty() }

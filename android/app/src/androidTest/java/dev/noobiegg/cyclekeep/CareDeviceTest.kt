@@ -43,6 +43,7 @@ class CareDeviceTest {
             ready(model)
             compose.runOnUiThread { model.loadSamples(empty = true); model.chooseTheme("Light") }
             ready(model)
+            tap("Log this day")
             tap("Pain, symptoms & note")
             compose.onNode(hasText("8") and isSelectable()).performScrollTo().performClick()
             tap("More than a day")

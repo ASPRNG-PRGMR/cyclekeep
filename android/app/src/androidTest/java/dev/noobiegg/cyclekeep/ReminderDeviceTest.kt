@@ -150,7 +150,7 @@ class ReminderDeviceTest {
             store.save(history)
             compose.runOnUiThread { model.reload() }
             compose.waitUntil(10000) { !model.busy && model.forecast?.nextStart == today }
-            compose.onNodeWithText("Your period may start today").assertIsDisplayed()
+            compose.onNodeWithText("Your period may start today").performScrollTo().assertIsDisplayed()
             compose.onNodeWithText("Settings", useUnmergedTree = true).performClick()
             compose.onNodeWithContentDescription("Cycle reminders").performScrollTo().performClick()
             compose.onNodeWithText("7 PM").performScrollTo().performClick()
@@ -166,7 +166,7 @@ class ReminderDeviceTest {
             assertEquals(Notification.VISIBILITY_SECRET, live.visibility)
             assertEquals(ReminderStage.TODAY.title, live.extras.getString(Notification.EXTRA_TITLE))
             assertEquals("Log start", live.actions.first().title.toString())
-            compose.onNodeWithText("Today", useUnmergedTree = true).performClick()
+            compose.onNodeWithText("Cycles", useUnmergedTree = true).performClick()
             val past = history.last().date.format(DateTimeFormatter.ofPattern("d MMM yyyy"))
             compose.onNodeWithContentDescription("Edit $past").performScrollTo().performClick()
             compose.onNodeWithText("Revisit your day").assertIsDisplayed()

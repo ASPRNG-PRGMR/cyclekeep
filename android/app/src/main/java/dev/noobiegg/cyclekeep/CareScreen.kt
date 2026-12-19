@@ -44,9 +44,9 @@ private fun CareSummary(model: TrackerViewModel) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun CareScreen(model: TrackerViewModel) {
+internal fun CareScreen(model: TrackerViewModel, initialDate: LocalDate) {
     var section by rememberSaveable { mutableIntStateOf(0) }
-    var dateText by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
+    var dateText by rememberSaveable(initialDate) { mutableStateOf(initialDate.toString()) }
     val date = LocalDate.parse(dateText)
     var editingPlan by remember { mutableStateOf<PillPlan?>(null) }
     var addPlan by remember { mutableStateOf(false) }
@@ -77,7 +77,9 @@ internal fun CareScreen(model: TrackerViewModel) {
                     Text("${plan.time.format(careTimeFormat)} · " + if (plan.breakDays == 0) "Every day" else "${plan.takingDays} taking days / ${plan.breakDays} break days, repeating")
                     if (plan.instructions.isNotBlank()) Text(plan.instructions)
                     Text(if (plan.due(date)) "Scheduled this day · ${log?.status?.label ?: "Not recorded"}" else "Not scheduled this day" + (log?.let { " · previously recorded ${it.status.label.lowercase()}" } ?: ""), color = MaterialTheme.colorScheme.primary)
-                    if (plan.due(date) || log != null) {
+                    if (date > model.today && !model.developerMode && plan.due(date)) {
+                        Text("You can log this dose on the scheduled day.", style = MaterialTheme.typography.bodySmall)
+                    } else if (plan.due(date) || log != null) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             DoseStatus.entries.forEach { status ->
                                 FilterChip(selected = log?.status == status, enabled = !model.busy, onClick = { model.logDose(plan, date, if (log?.status == status) null else status) }, label = { Text(status.label) }, modifier = Modifier.heightIn(min = 48.dp))

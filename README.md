@@ -41,7 +41,7 @@ Backups include daily logs, pain, pill schedules, taken/skipped logs and appoint
 
 ## Care features
 
-Open **Care & plans** from Today or Settings for configurable pill schedules, appointment notes and offline guides. Pill plans support inclusive start/end dates, a time, optional instructions and repeated taking/break days. Checklists let you mark taken, skipped or unrecorded on a selected day. These tools do not prescribe medication, book appointments or send background notifications.
+Open **Care** for configurable pill schedules, appointment notes and offline guides. In **Cycles**, select a date and tap **Pills & plans** to open its checklist. Pill plans support inclusive start/end dates, a time, optional instructions and repeated taking/break days. Checklists let you mark taken, skipped or unrecorded on a selected day. These tools do not prescribe medication, book appointments or send background notifications.
 
 Daily logs include an optional 0–10 pain score and duration. History can filter days with pain. Guidance explains when to seek medical help without inferring a diagnosis. Guides reference [NHS period pain](https://www.nhs.uk/symptoms/period-pain/), [CDC menstrual hygiene](https://www.cdc.gov/hygiene/about/menstrual-hygiene.html), [NHS periods](https://www.nhs.uk/conditions/periods/) and [FDA PCOS information](https://www.fda.gov/consumers/womens-health-topics/polycystic-ovary-syndrome-pcos).
 

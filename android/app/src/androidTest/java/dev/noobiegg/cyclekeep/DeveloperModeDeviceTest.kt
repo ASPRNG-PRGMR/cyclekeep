@@ -41,6 +41,7 @@ class DeveloperModeDeviceTest {
             ready(model)
             assertTrue(model.entries.any { it.date == LocalDate.now() && it.periodStart })
             compose.onNodeWithText("TEST").assertIsDisplayed()
+            compose.onNodeWithText("Edit this day").performScrollTo().performClick()
             screenshot("developer-today")
             compose.onNodeWithText("Pain, symptoms & note").performScrollTo().performClick()
             compose.onNodeWithText("A small note (optional)").performScrollTo().performTextReplacement("INLINE SANDBOX CHECK")
@@ -64,10 +65,10 @@ class DeveloperModeDeviceTest {
             compose.onNodeWithContentDescription("Next month").performClick()
             compose.waitForIdle()
             compose.onNodeWithText("April ${LocalDate.now().year - 1} ▾").assertIsDisplayed()
-            compose.onNodeWithTag("month-pager").performTouchInput { swipeUp() }
+            compose.onNodeWithTag("month-pager").performTouchInput { swipeLeft() }
             compose.waitForIdle()
             compose.onNodeWithText("May ${LocalDate.now().year - 1} ▾").assertIsDisplayed()
-            compose.onNodeWithTag("month-pager").performTouchInput { swipeDown() }
+            compose.onNodeWithTag("month-pager").performTouchInput { swipeRight() }
             compose.waitForIdle()
             compose.onNodeWithText("April ${LocalDate.now().year - 1} ▾").assertIsDisplayed()
             screenshot("developer-calendar")
@@ -83,8 +84,9 @@ class DeveloperModeDeviceTest {
                 compose.onNode(hasText(phase.display) and hasClickAction()).performScrollTo().performClick().assertIsSelected()
             }
             compose.onNode(hasText("🌼 Ovulation") and hasClickAction()).performScrollTo().performClick()
-            compose.onNodeWithText("Save entry").performClick()
+            compose.onNodeWithText("Save entry").performScrollTo().performClick()
             ready(model)
+            compose.onNodeWithText("Edit this day").assertIsDisplayed()
             val future = java.time.YearMonth.now().plusMonths(1).atDay(1)
             assertTrue(model.entries.any { it.date == future && it.periodStart && it.phase == CyclePhase.OVULATION })
             compose.runOnUiThread { model.reload() }

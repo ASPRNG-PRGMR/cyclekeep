@@ -17,7 +17,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -109,7 +108,7 @@ internal fun DailyCard(today: LocalDate, forecast: PeriodForecast, dismiss: () -
         color = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 8.dp) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(painterResource(R.drawable.ic_reminder), null, Modifier.size(32.dp), tint = MaterialTheme.colorScheme.primary)
+                CyclekeepLogo(32.dp)
                 Text(if (test) "Cyclekeep · Test" else "Cyclekeep", style = MaterialTheme.typography.titleMedium)
             }
             Text(today.format(DateTimeFormatter.ofPattern("EEEE, d MMMM")),

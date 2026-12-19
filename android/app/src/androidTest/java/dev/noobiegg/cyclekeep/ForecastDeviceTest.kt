@@ -49,7 +49,7 @@ class ForecastDeviceTest {
         compose.onNodeWithContentDescription("Learn from test cycles").performScrollTo().performClick()
         compose.waitUntil(10000) { tracker.forecast?.adjustment?.let { it < 0 } == true }
         val learned = tracker.forecast
-        compose.onNodeWithText("Today", useUnmergedTree = true).performClick()
+        compose.onNodeWithText("Cycles", useUnmergedTree = true).performClick()
         compose.onNodeWithText("Your recent pattern moved", substring = true).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Replaying your current logs", substring = true).performScrollTo().assertIsDisplayed()
 

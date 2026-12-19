@@ -1,11 +1,14 @@
 package dev.noobiegg.cyclekeep
 
 import androidx.compose.ui.graphics.asAndroidBitmap
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -38,31 +41,40 @@ class PhoneLayoutDeviceTest {
             compose.runOnUiThread { model.chooseDeveloperMode(true) }
             ready(model)
             compose.runOnUiThread { model.loadSamples() }
+            compose.waitUntil(10000) { model.message == null && !model.busy }
             ready(model)
-            capture("today")
+            compose.runOnUiThread { model.chooseTheme("Dark") }
+            capture("cycles-dark")
+            compose.onNodeWithText("Edit this day").performScrollTo().performClick()
+            capture("check-in-dark")
             compose.onNodeWithText("Cycles", useUnmergedTree = true).performClick()
-            capture("cycles")
             compose.onNodeWithText("History", useUnmergedTree = true).performClick()
             capture("history")
             compose.onNodeWithText("Settings", useUnmergedTree = true).performClick()
             capture("settings")
             compose.runOnUiThread { model.chooseTheme("Light") }
-            compose.onNodeWithText("Today", useUnmergedTree = true).performClick()
-            capture("today-light")
+            compose.onNodeWithText("Cycles").performClick()
+            capture("cycles-light")
+            compose.onNodeWithText("Edit this day").performScrollTo().performClick()
+            capture("check-in-light")
             compose.runOnUiThread {
                 compose.activity.setContent {
-                    val density = LocalDensity.current
-                    CompositionLocalProvider(LocalDensity provides Density(density.density, 1.5f)) {
+                    // The normal tablet preview pins text to 100%. Exercise a phone viewport here.
+                    val config = Configuration(LocalConfiguration.current)
+                    val density = if (config.smallestScreenWidthDp >= 600) {
+                        config.smallestScreenWidthDp = 390
+                        LocalWindowInfo.current.containerSize.width / 390f
+                    } else LocalDensity.current.density
+                    CompositionLocalProvider(LocalConfiguration provides config, LocalDensity provides Density(density, 1.5f)) {
                         CyclekeepTheme(model.theme) { TrackerApp(model) }
                     }
                 }
             }
             compose.waitForIdle()
-            capture("today-large-text")
-            compose.onNodeWithText("Save today").performScrollTo().assertIsDisplayed()
-            compose.onNodeWithText("Cycles", useUnmergedTree = true).performClick()
             capture("cycles-large-text")
-            compose.onNodeWithText("Edit this day").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Edit this day").performScrollTo().assertIsDisplayed().performClick()
+            capture("check-in-large-text")
+            compose.onNodeWithText("Save today").performScrollTo().assertIsDisplayed()
         } finally {
             compose.runOnUiThread { model.chooseTheme(theme); if (!model.busy && model.developerMode) model.chooseDeveloperMode(false) }
             ready(model)

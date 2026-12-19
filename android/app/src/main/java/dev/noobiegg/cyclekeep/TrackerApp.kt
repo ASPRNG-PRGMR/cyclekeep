@@ -1,11 +1,13 @@
 package dev.noobiegg.cyclekeep
 
-import android.app.DatePickerDialog
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
@@ -17,15 +19,14 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
@@ -43,14 +44,13 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
@@ -82,7 +82,6 @@ private val phonePreviewStatusBar = 36.7.dp
 private val phonePreviewNavigationBar = 15.2.dp
 
 private enum class TrackerTab(val label: String) {
-    Today("Today"),
     Cycles("Cycles"),
     History("History"),
     Care("Care"),
@@ -127,8 +126,11 @@ fun TrackerApp(model: TrackerViewModel) {
 
 @Composable
 private fun TrackerContent(model: TrackerViewModel, contentWidth: Dp, previewPadding: PaddingValues) {
-    var tab by key("trackerTab") { rememberSaveable { mutableStateOf(TrackerTab.Today) } }
-    var careReturnTab by key("careReturnTab") { rememberSaveable { mutableStateOf(TrackerTab.Today) } }
+    var tab by key("trackerTab") { rememberSaveable { mutableStateOf(TrackerTab.Cycles) } }
+    var careReturnTab by key("careReturnTab") { rememberSaveable { mutableStateOf(TrackerTab.Cycles) } }
+    var logging by remember(model.developerMode) { mutableStateOf<LocalDate?>(null) }
+    var selectedDate by rememberSaveable(model.today, model.developerMode) { mutableStateOf(model.today) }
+    var checklistDate by rememberSaveable(model.developerMode) { mutableStateOf<LocalDate?>(null) }
     var editing by remember { mutableStateOf<LocalDate?>(null) }
     var suggestStart by remember { mutableStateOf(false) }
     var deleteTarget by remember { mutableStateOf<DayEntry?>(null) }
@@ -147,12 +149,13 @@ private fun TrackerContent(model: TrackerViewModel, contentWidth: Dp, previewPad
     ReminderExampleDialog(model)
     // Finish any open editor or restore before changing its date or switching stores.
     val canOpenCheckIn = model.openCheckIn && !model.busy && !model.loadError &&
-        editing == null && deleteTarget == null && passwordMode == null && model.preview == null &&
+        logging == null && editing == null && deleteTarget == null && passwordMode == null && model.preview == null &&
         !csvConfirm && !undoConfirm && model.updateStage == null && model.example == null
     LaunchedEffect(canOpenCheckIn, model.developerMode) {
         if (canOpenCheckIn && !model.developerMode) {
             model.openCheckIn = false
-            tab = TrackerTab.Today
+            tab = TrackerTab.Cycles
+            selectedDate = model.today
             suggestStart = true
             editing = model.today
         }
@@ -174,8 +177,9 @@ private fun TrackerContent(model: TrackerViewModel, contentWidth: Dp, previewPad
     LaunchedEffect(showingSettings, model.availableUpdate?.version) {
         if (showingSettings) model.availableUpdate?.let { dismissedUpdateVersion = it.version }
     }
-    BackHandler(enabled = tab != TrackerTab.Today && editing == null) {
-        tab = if (tab == TrackerTab.Care) careReturnTab else TrackerTab.Today
+    BackHandler(enabled = (tab != TrackerTab.Cycles || logging != null) && editing == null) {
+        logging = null
+        tab = if (tab == TrackerTab.Care) careReturnTab else TrackerTab.Cycles
     }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -185,21 +189,18 @@ private fun TrackerContent(model: TrackerViewModel, contentWidth: Dp, previewPad
                 tab, model.reduceMotion, barWidth = minOf(contentWidth, 660.dp),
                 bottomPadding = previewPadding.calculateBottomPadding(),
             ) { selected ->
-                if (selected == TrackerTab.Care && tab != selected) careReturnTab = TrackerTab.Today
+                logging = null
+                if (selected == TrackerTab.Care && tab != selected) {
+                    careReturnTab = TrackerTab.Cycles
+                    checklistDate = null
+                }
                 tab = selected
             }
         },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding).padding(top = previewPadding.calculateTopPadding()), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = contentWidth).fillMaxWidth().padding(horizontal = 16.dp)) {
-                Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Surface(color = MaterialTheme.colorScheme.primary, shape = RoundedCornerShape(12.dp)) {
-                        Icon(Icons.Default.FavoriteBorder, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.padding(10.dp).size(20.dp))
-                    }
-                    Text("cyclekeep.", fontSize = 23.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 10.dp))
-                    Spacer(Modifier.weight(1f))
-                    Text(if (model.developerMode) "TEST" else "PRIVATE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                }
+                CyclekeepHeader(model.developerMode)
                 if (model.developerMode) Surface(modifier = Modifier.padding(bottom = 16.dp), color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(12.dp)) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("Developer test history", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
@@ -212,14 +213,30 @@ private fun TrackerContent(model: TrackerViewModel, contentWidth: Dp, previewPad
                     Button(onClick = model::reload, enabled = !model.busy) { Text("Try again") }
                 } else {
                     key(model.developerMode) {
-                        ScreenTransition(tab, model.reduceMotion) { screen ->
-                            when (screen) {
-                                TrackerTab.Today -> TodayScreen(model, { editing = it }, { tab = TrackerTab.Cycles }, { deleteTarget = it })
-                                TrackerTab.Cycles -> CalendarScreen(model.entries, model.busy, model.periodDays, model.developerMode, model.reduceMotion) { editing = it }
+                        ScreenTransition(TrackerScreen(tab, logging), model.reduceMotion) { screen ->
+                            when (screen.tab) {
+                                TrackerTab.Cycles -> if (screen.logDate != null) {
+                                    CheckInScreen(model, screen.logDate, { logging = null }, { deleteTarget = it }, { editing = it })
+                                } else {
+                                    key(model.today, suggestStart) {
+                                        CalendarScreen(model, selectedDate, select = { selectedDate = it }, edit = {
+                                            snackbar.currentSnackbarData?.dismiss()
+                                            logging = selectedDate
+                                        }) {
+                                            checklistDate = selectedDate
+                                            careReturnTab = TrackerTab.Cycles
+                                            tab = TrackerTab.Care
+                                        }
+                                    }
+                                    CycleOutlook(model)
+                                    CycleCard(model.entries, model.today, model.forecast)
+                                    if (!model.developerMode && model.reminderPlan.enabled) ReminderSummary(model)
+                                    RecentEntries(model.entries, model.today, model.busy) { editing = it }
+                                }
                                 TrackerTab.History -> HistoryScreen(model.entries, model.busy) { editing = it }
-                                TrackerTab.Care -> CareScreen(model)
+                                TrackerTab.Care -> CareScreen(model, checklistDate ?: model.today)
                                 TrackerTab.Settings -> DataScreen(model, { passwordMode = "export" }, { import.launch(arrayOf("*/*")) },
-                                    { csvConfirm = true }, { undoConfirm = true }, { careReturnTab = screen; tab = TrackerTab.Care })
+                                    { csvConfirm = true }, { undoConfirm = true }, { checklistDate = null; careReturnTab = screen.tab; tab = TrackerTab.Care })
                             }
                         }
                     }
@@ -235,7 +252,7 @@ private fun TrackerContent(model: TrackerViewModel, contentWidth: Dp, previewPad
     }
     deleteTarget?.let { target ->
         ConfirmDialog("Delete this entry?", "Remove the entry for ${target.date.format(dayFormat)}? Existing exported backups will still contain their old copies.", "Delete entry",
-            { deleteTarget = null }, { model.delete(target); deleteTarget = null })
+            { deleteTarget = null }, { model.delete(target) { if (logging == target.date) logging = null }; deleteTarget = null })
     }
     passwordMode?.let { mode ->
         PasswordDialog(mode != "import", onDismiss = { passwordMode = null; importUri = null }) { passphrase ->
@@ -254,19 +271,47 @@ private fun TrackerContent(model: TrackerViewModel, contentWidth: Dp, previewPad
     if (undoConfirm) ConfirmDialog("Recover pre-restore history?", "This replaces all daily entries and care plans currently on this device, including changes made since the last restore, with the copy kept before that restore.", "Recover previous history", { undoConfirm = false }, { model.undoRestore(); undoConfirm = false })
     UpdateDialog(model)
     model.availableUpdate?.takeIf { it.version != dismissedUpdateVersion && !showingSettings && !model.developerMode && !model.loadError && model.updateStage == null &&
-        passwordMode == null && model.preview == null && !csvConfirm && !undoConfirm && editing == null && deleteTarget == null }?.let { update ->
+        passwordMode == null && model.preview == null && !csvConfirm && !undoConfirm && logging == null && editing == null && deleteTarget == null }?.let { update ->
         ConfirmDialog("Cyclekeep v${update.version} is available", "Open Settings to review the update and your backup options.", "Review update",
             { dismissedUpdateVersion = update.version }, { dismissedUpdateVersion = update.version; tab = TrackerTab.Settings })
     }
 }
 
 @Composable
+private fun CyclekeepHeader(developerMode: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth().padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CyclekeepLogo(50.dp)
+        Box(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            Icon(
+                painterResource(R.drawable.cyclekeep_wordmark),
+                contentDescription = "cyclekeep.",
+                tint = colors.onBackground,
+                modifier = Modifier.width(156.dp).aspectRatio(273f / 56f),
+            )
+        }
+        Text(
+            if (developerMode) "TEST" else "PRIVATE",
+            style = MaterialTheme.typography.labelMedium,
+            letterSpacing = 0.8.sp,
+            color = if (colors.background.luminance() < 0.5f) colors.primary else colors.onPrimaryContainer,
+        )
+    }
+}
+
+private data class TrackerScreen(val tab: TrackerTab, val logDate: LocalDate? = null)
+
+@Composable
 private fun ScreenTransition(
-    destination: TrackerTab,
+    destination: TrackerScreen,
     reduceMotion: Boolean,
-    content: @Composable (TrackerTab) -> Unit,
+    content: @Composable (TrackerScreen) -> Unit,
 ) {
-    val enterOffset = with(LocalDensity.current) { 12.dp.roundToPx() }
+    val calendarScroll = rememberScrollState()
+    val enterOffset = with(LocalDensity.current) { 24.dp.roundToPx() }
     val exitOffset = with(LocalDensity.current) { 4.dp.roundToPx() }
     val layoutSign = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
     AnimatedContent(
@@ -277,9 +322,13 @@ private fun ScreenTransition(
             if (reduceMotion) {
                 (EnterTransition.None togetherWith ExitTransition.None).using(null)
             } else {
-                val direction = targetState.compareTo(initialState) * layoutSign
-                val enter = fadeIn(tween(185, delayMillis = 40, easing = LinearOutSlowInEasing)) +
-                    slideInHorizontally(tween(225, easing = LinearOutSlowInEasing)) { direction * enterOffset }
+                val direction = layoutSign * when {
+                    targetState.tab != initialState.tab -> targetState.tab.ordinal.compareTo(initialState.tab.ordinal)
+                    targetState.logDate != null -> 1
+                    else -> -1
+                }
+                val enter = fadeIn(tween(200, delayMillis = 45, easing = LinearOutSlowInEasing)) +
+                    slideInHorizontally(tween(260, easing = LinearOutSlowInEasing)) { direction * enterOffset }
                 val exit = fadeOut(tween(110, easing = LinearEasing)) +
                     slideOutHorizontally(tween(110, easing = FastOutSlowInEasing)) { -direction * exitOffset }
                 (enter togetherWith exit).using(null)
@@ -294,8 +343,14 @@ private fun ScreenTransition(
                     while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
                 }
             }
+        val scroll = when {
+            // A newly opened form must not restore the previous editor’s scroll offset.
+            screen.logDate != null -> remember { ScrollState(0) }
+            screen.tab == TrackerTab.Cycles -> calendarScroll
+            else -> rememberScrollState()
+        }
         Column(
-            Modifier.fillMaxSize().then(outgoingScreen).verticalScroll(rememberScrollState()).padding(bottom = 28.dp),
+            Modifier.fillMaxSize().then(outgoingScreen).verticalScroll(scroll).padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) { content(screen) }
     }
@@ -305,36 +360,43 @@ private fun ScreenTransition(
 private fun PageTitle(title: String, eyebrow: String, subtitle: String? = null) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(eyebrow.uppercase(), style = MaterialTheme.typography.labelSmall, letterSpacing = 1.2.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(title, fontFamily = FontFamily.Serif, fontSize = 28.sp, lineHeight = 34.sp)
+        Text(title, style = MaterialTheme.typography.headlineMedium)
         subtitle?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }
 
 @Composable
-private fun TodayScreen(model: TrackerViewModel, edit: (LocalDate) -> Unit, calendar: () -> Unit, delete: (DayEntry) -> Unit) {
+private fun CheckInScreen(
+    model: TrackerViewModel, date: LocalDate, close: () -> Unit, delete: (DayEntry) -> Unit, edit: (LocalDate) -> Unit,
+) {
+    val existing = model.entries.find { it.date == date }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = close) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Back to calendar") }
+        Text(date.format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy")), style = MaterialTheme.typography.titleMedium)
+    }
+    key(date, existing) {
+        EntryDialog(date, existing, model.busy, model.entries, model.periodDays, model.cycleDays, model.developerMode,
+            onDismiss = close, onSave = { entry, confirmed -> model.save(entry, confirmed, close) },
+            onDelete = delete, inline = true, isToday = date == model.today, reduceMotion = model.reduceMotion)
+    }
+    CycleCard(model.entries, date, model.forecast.takeIf { date == model.today })
+    WeekStrip(model, date, close, edit)
+}
+
+@Composable
+private fun CycleOutlook(model: TrackerViewModel) {
     val today = model.today
-    val existing = model.entries.find { it.date == today }
-    PageTitle("Today", today.format(fullDateFormat))
-    Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        model.forecast?.nextStart?.let { estimate ->
-            val remaining = estimate.toEpochDay() - today.toEpochDay()
-            if (remaining in -2L..5L) {
-                val title = when (remaining) {
-                    -2L, -1L -> "Has your period started?"
-                    0L -> "Your period may start today"
-                    1L -> "Your period may start tomorrow"
-                    else -> "Your period may start in about $remaining days"
-                }
-                InfoCard(title, "Estimated around ${estimate.format(dayFormat)}. Log the first day when it happens.")
+    model.forecast?.nextStart?.let { estimate ->
+        val remaining = estimate.toEpochDay() - today.toEpochDay()
+        if (remaining in -2L..5L) {
+            val title = when (remaining) {
+                -2L, -1L -> "Has your period started?"
+                0L -> "Your period may start today"
+                1L -> "Your period may start tomorrow"
+                else -> "Your period may start in about $remaining days"
             }
+            InfoCard(title, "Estimated around ${estimate.format(dayFormat)}. Log the first day when it happens.")
         }
-        key(today, existing, model.developerMode) {
-            EntryDialog(today, existing, model.busy, model.entries, model.periodDays, model.cycleDays, model.developerMode,
-                onDismiss = {}, onSave = { entry, confirmed -> model.save(entry, confirmed) }, onDelete = delete, inline = true)
-        }
-        CycleCard(model.entries, today, model.forecast)
-        if (!model.developerMode && model.reminderPlan.enabled) ReminderSummary(model)
-        TodayActions(model.entries, today, model.busy, edit, calendar, model.developerMode)
     }
 }
 
@@ -404,20 +466,23 @@ private fun ForecastDetails(forecast: PeriodForecast, today: LocalDate) {
 }
 
 @Composable
-private fun TodayActions(entries: List<DayEntry>, today: LocalDate, busy: Boolean, edit: (LocalDate) -> Unit, calendar: () -> Unit, developerMode: Boolean) {
+private fun WeekStrip(model: TrackerViewModel, selected: LocalDate, calendar: () -> Unit, edit: (LocalDate) -> Unit) {
+    val today = model.today
+    val entries = model.entries
     val timeline = remember(entries) { PhaseTimeline(entries) }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Text("This week", fontWeight = FontWeight.SemiBold)
+        Text(if (selected == today) "This week" else "Selected week", fontWeight = FontWeight.SemiBold)
         TextButton(onClick = calendar) { Text("View cycles") }
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        val monday = today.minusDays((today.dayOfWeek.value - 1).toLong())
+        val monday = selected.minusDays((selected.dayOfWeek.value - 1).toLong())
         repeat(7) { index ->
             val date = monday.plusDays(index.toLong())
             val entry = entries.find { it.date == date }
-            Surface(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).clickable(enabled = !busy && (developerMode || date <= today)) { edit(date) }
+            val canEdit = !model.busy && date != selected && date.year in 1900..9999 && (model.developerMode || date <= today)
+            Surface(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).clickable(enabled = canEdit) { edit(date) }
                 .semantics { contentDescription = "${date.format(fullDateFormat)}, ${entry?.flow?.label ?: "not logged"}" },
-                color = if (date == today) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                color = if (date == selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
                 shape = RoundedCornerShape(16.dp)) {
                 Column(Modifier.padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(date.dayOfWeek.name.take(1), style = MaterialTheme.typography.labelSmall)
@@ -427,11 +492,16 @@ private fun TodayActions(entries: List<DayEntry>, today: LocalDate, busy: Boolea
             }
         }
     }
+}
+
+@Composable
+private fun RecentEntries(entries: List<DayEntry>, today: LocalDate, busy: Boolean, edit: (LocalDate) -> Unit) {
+    val timeline = remember(entries) { PhaseTimeline(entries) }
     val recent = entries.filter { it.date <= today }.sortedByDescending { it.date }.take(3)
+    if (recent.isEmpty()) return
     Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface) {
         Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Recent check-ins", style = MaterialTheme.typography.titleMedium)
-            if (recent.isEmpty()) Text("Your saved days will appear here. Start with today’s check-in.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             recent.forEachIndexed { index, entry ->
                 if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Row(Modifier.fillMaxWidth().clickable(enabled = !busy) { edit(entry.date) }.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -468,7 +538,7 @@ private fun HistoryScreen(entries: List<DayEntry>, busy: Boolean, edit: (LocalDa
     }
     Text("${filtered.size} of ${entries.size} days", style = MaterialTheme.typography.labelMedium)
     if (filtered.isEmpty() && entries.isNotEmpty()) InfoCard("No matching days", "Try another filter or clear filters to see all entries.")
-    if (entries.isEmpty()) InfoCard("Your history starts here.", "Add a day from Today or Cycles. You can include past dates you remember.")
+    if (entries.isEmpty()) InfoCard("Your history starts here.", "Select a day in Cycles. You can include past dates you remember.")
     filtered.sortedByDescending { it.date }.groupBy { YearMonth.from(it.date) }.forEach { (month, days) ->
         Text(month.format(DateTimeFormatter.ofPattern("MMMM yyyy")), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
         days.forEach { entry ->
@@ -551,7 +621,7 @@ private fun DeveloperOptions(model: TrackerViewModel) {
                 DeveloperReminderTests(model)
                 HorizontalDivider()
                 SettingSwitch("Learn from test cycles",
-                    "Sandbox only. Compare a small on-device model with the median. It can adjust Today’s estimate by up to four days after 14 completed cycles.",
+                    "Sandbox only. Compare a small on-device model with the median. It can adjust the estimate in Cycles by up to four days after 14 completed cycles.",
                     model.learnPattern, model::chooseLearning)
                 OutlinedButton(onClick = model::loadForecastSamples, enabled = !model.busy) {
                     Text("Replace test history with 20 alternating cycles")
@@ -635,13 +705,13 @@ private fun BubbleNavigation(selected: TrackerTab, reduceMotion: Boolean, barWid
                 val tabWidth = maxWidth / TrackerTab.entries.size
                 val width = minOf(66.dp, tabWidth)
                 val x by animateDpAsState(tabWidth * (selected.ordinal + 0.5f) - width / 2,
-                    animationSpec = if (reduceMotion) snap() else spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow), label = "navigation bubble")
+                    animationSpec = if (reduceMotion) snap() else tween(260, easing = FastOutSlowInEasing), label = "navigation bubble")
                 Box(Modifier.offset { IntOffset(x.roundToPx(), 7.dp.roundToPx()) }.size(width, 38.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.primaryContainer))
                 Row(Modifier.fillMaxSize().selectableGroup()) {
                     TrackerTab.entries.forEach { tab ->
                         val interaction = remember { MutableInteractionSource() }
                         val active = selected == tab
-                        val scale by animateFloatAsState(if (active) 1.12f else 1f, if (reduceMotion) snap() else spring(dampingRatio = Spring.DampingRatioMediumBouncy), label = "nav icon")
+                        val scale by animateFloatAsState(if (active) 1.08f else 1f, if (reduceMotion) snap() else tween(200), label = "nav icon")
                         val tint by animateColorAsState(if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, if (reduceMotion) snap() else tween(200), label = "nav tint")
                         Column(
                             Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(14.dp))
@@ -652,7 +722,6 @@ private fun BubbleNavigation(selected: TrackerTab, reduceMotion: Boolean, barWid
                         ) {
                             val iconModifier = Modifier.size(22.dp).scale(scale)
                             when (tab) {
-                                TrackerTab.Today -> Icon(Icons.Default.Home, null, iconModifier, tint)
                                 TrackerTab.Cycles -> Icon(Icons.Default.DateRange, null, iconModifier, tint)
                                 TrackerTab.History -> Canvas(iconModifier) {
                                     drawCircle(tint, size.minDimension * 0.42f, style = Stroke(2.dp.toPx()))
@@ -678,12 +747,39 @@ private fun Modifier.pressScale(interaction: MutableInteractionSource, reduce: B
     return scale(scale)
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun EntryDialog(initialDate: LocalDate, existing: DayEntry?, busy: Boolean, entries: List<DayEntry>, periodDays: Int, cycleDays: Int, developerMode: Boolean, onDismiss: () -> Unit, onSave: (DayEntry, Boolean) -> Unit, onDelete: (DayEntry) -> Unit, inline: Boolean = false, suggestStart: Boolean = false) {
+private fun <T> OptionGrid(
+    options: List<T>, label: (T) -> String, selected: (T) -> Boolean, choose: (T) -> Unit,
+) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val columns = if (maxWidth >= 280.dp * LocalDensity.current.fontScale) 2 else 1
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            options.chunked(columns).forEach { row ->
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { option ->
+                        FilterChip(
+                            selected = selected(option), onClick = { choose(option) },
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp).fillMaxHeight(),
+                            shape = RoundedCornerShape(14.dp),
+                            label = { Text(label(option), Modifier.fillMaxWidth(), style = MaterialTheme.typography.labelMedium,
+                                textAlign = TextAlign.Center) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EntryDialog(
+    initialDate: LocalDate, existing: DayEntry?, busy: Boolean, entries: List<DayEntry>, periodDays: Int, cycleDays: Int,
+    developerMode: Boolean, onDismiss: () -> Unit, onSave: (DayEntry, Boolean) -> Unit, onDelete: (DayEntry) -> Unit,
+    inline: Boolean = false, suggestStart: Boolean = false, isToday: Boolean = false, reduceMotion: Boolean = false,
+) {
     val conflict = if (developerMode) null else CyclePattern.conflict(entries, initialDate, periodDays)
     val early = !developerMode && existing?.periodStart != true && CyclePattern.early(entries, initialDate, cycleDays)
-    var detailsExpanded by rememberSaveable { mutableStateOf(!inline) }
+    var detailsExpanded by remember { mutableStateOf(!inline) }
     var earlyConfirmed by remember { mutableStateOf(false) }
     var phase by remember { mutableStateOf(existing?.phase) }
     var pain by remember { mutableStateOf(existing?.pain) }
@@ -696,49 +792,69 @@ private fun EntryDialog(initialDate: LocalDate, existing: DayEntry?, busy: Boole
     var symptoms by remember { mutableStateOf(existing?.symptoms ?: emptyList()) }
     var note by remember { mutableStateOf(existing?.note ?: "") }
     val form: @Composable () -> Unit = {
-            Column(if (inline) Modifier else Modifier.heightIn(max = 570.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                if (!inline) Text(initialDate.format(fullDateFormat), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
-                Text("Bleeding · optional", style = MaterialTheme.typography.labelLarge)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Flow.entries.forEach { option -> FilterChip(modifier = Modifier.heightIn(min = 48.dp), selected = flow == option, onClick = { flow = option; if (option == Flow.NONE || option == Flow.SPOTTING) started = false }, label = { Text(option.label) }) }
+        Column(if (inline) Modifier else Modifier.heightIn(max = 570.dp).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (!inline) Text(initialDate.format(fullDateFormat), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+            Text("Bleeding · optional", style = MaterialTheme.typography.titleSmall)
+            OptionGrid(Flow.entries, { it.label }, { flow == it }) { option ->
+                flow = option
+                if (option == Flow.NONE || option == Flow.SPOTTING) {
+                    started = false
+                    earlyConfirmed = false
                 }
-                if (flow == Flow.UNKNOWN || flow.isPeriod) {
-                    if (conflict == null || existing?.periodStart == true) {
-                        SettingSwitch("Period started this day", "Mark the first day once; bleeding details can be left unrecorded.", started, { started = it; earlyConfirmed = false })
-                        if (started && early) SettingSwitch("A new period started early", "This is before the expected end of your current cycle. Confirm a genuinely new period, not another bleeding day.", earlyConfirmed, { earlyConfirmed = it })
-                    } else Text("Period already started ${conflict.format(dayFormat)}. Log bleeding here, or edit that original start to correct its date.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
-                }
-                Text("Phase changed today?", style = MaterialTheme.typography.labelLarge)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(modifier = Modifier.heightIn(min = 48.dp), selected = phase == null, onClick = { phase = null }, label = { Text("No change") })
-                    CyclePhase.entries.forEach { option ->
-                        FilterChip(modifier = Modifier.heightIn(min = 48.dp), selected = phase == option, onClick = { phase = option }, label = { Text(option.display) })
-                    }
-                }
-                Text("Mark a phase once; it fills calendar days until the next change. A period start begins menstruation. No change removes this day's phase marker. These are your labels, not predictions.", style = MaterialTheme.typography.bodySmall)
-                if (inline) OutlinedButton(onClick = { detailsExpanded = !detailsExpanded }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                    Text(if (detailsExpanded) "Hide optional details" else "Pain, symptoms & note")
-                }
-                if (detailsExpanded) {
-                PainInput(pain, painDuration) { score, duration -> pain = score; painDuration = duration }
-                Text("Anything to note? Optional", style = MaterialTheme.typography.labelLarge)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    symptomOptions.forEach { symptom -> FilterChip(modifier = Modifier.heightIn(min = 48.dp), selected = symptom in symptoms, onClick = { symptoms = if (symptom in symptoms) symptoms - symptom else symptoms + symptom }, label = { Text(symptom) }) }
-                }
-                OutlinedTextField(note, onValueChange = { if (it.length <= 500) note = it }, label = { Text("A small note (optional)") }, minLines = 2, maxLines = 4, modifier = Modifier.fillMaxWidth(), supportingText = { Text("${note.length}/500") })
-                }
-                if (existing != null && (!inline || detailsExpanded)) TextButton(onClick = { onDelete(existing) }, enabled = !busy) { Text("Delete entry", color = MaterialTheme.colorScheme.error) }
-                if (!inline) Text("Saved on this device. Use Settings to keep an exported backup.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            if (flow == Flow.UNKNOWN || flow.isPeriod) {
+                if (conflict == null || existing?.periodStart == true) {
+                    SettingSwitch("Period started this day", "Mark the first day once. You can leave bleeding unrecorded.",
+                        started, { started = it; earlyConfirmed = false })
+                    if (started && early) SettingSwitch("A new period started early",
+                        "This is before the expected end of your current cycle. Confirm a genuinely new period, not another bleeding day.",
+                        earlyConfirmed, { earlyConfirmed = it })
+                } else Text("Period already started ${conflict.format(dayFormat)}. Log bleeding here, or edit that original start to correct its date.",
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+            }
+            HorizontalDivider()
+            Text("Phase change", style = MaterialTheme.typography.titleSmall)
+            OptionGrid(CyclePhase.entries + null, { it?.display ?: "No change" }, { phase == it }) { phase = it }
+            Text("Your phase carries forward until the next change or period start. Choose No change to remove this day’s marker.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (inline) OutlinedButton(onClick = { detailsExpanded = !detailsExpanded }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Text(if (detailsExpanded) "Hide optional details" else "Pain, symptoms & note")
+            }
+            AnimatedVisibility(detailsExpanded,
+                enter = if (reduceMotion) EnterTransition.None else expandVertically(tween(240), expandFrom = Alignment.Top) + fadeIn(),
+                exit = if (reduceMotion) ExitTransition.None else shrinkVertically(tween(180), shrinkTowards = Alignment.Top) + fadeOut()) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    PainInput(pain, painDuration) { score, duration -> pain = score; painDuration = duration }
+                    HorizontalDivider()
+                    Text("Symptoms · optional", style = MaterialTheme.typography.titleSmall)
+                    OptionGrid(symptomOptions, { it }, { it in symptoms }) { symptom ->
+                        symptoms = if (symptom in symptoms) symptoms - symptom else symptoms + symptom
+                    }
+                    OutlinedTextField(note, onValueChange = { if (it.length <= 500) note = it }, label = { Text("A small note (optional)") },
+                        minLines = 2, maxLines = 4, modifier = Modifier.fillMaxWidth(), supportingText = { Text("${note.length}/500") })
+                }
+            }
+            if (existing != null) TextButton(onClick = { onDelete(existing) }, enabled = !busy) {
+                Text("Delete entry", color = MaterialTheme.colorScheme.error)
+            }
+            if (!inline) Text("Saved on this device. Use Settings to keep an exported backup.", style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
     val saveButton: @Composable () -> Unit = {
         Button(modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), onClick = { onSave(DayEntry(initialDate, flow, started, symptoms, note.trim(), phase, pain, painDuration), earlyConfirmed) }, enabled = !busy && (!started || !early || earlyConfirmed)) {
-            Text(if (inline) "Save today" else "Save entry")
+            Text(if (isToday) "Save today" else "Save entry")
         }
     }
     if (inline) Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface) {
         Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            Text(if (existing == null) "How are you today?" else "Your daily check-in", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            Text(when {
+                existing != null -> "Your daily check-in"
+                isToday -> "How are you today?"
+                initialDate < LocalDate.now() -> "How was your day?"
+                else -> "Daily check-in"
+            }, style = MaterialTheme.typography.headlineMedium)
             form()
             saveButton()
         }

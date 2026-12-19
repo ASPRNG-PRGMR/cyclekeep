@@ -1,10 +1,16 @@
 package dev.noobiegg.cyclekeep
 
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.pager.VerticalPager
+import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -18,7 +24,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -35,22 +41,31 @@ private val firstMonth = YearMonth.of(1900, 1)
 private const val monthCount = (9999 - 1900 + 1) * 12
 private fun monthIndex(month: YearMonth) = (month.year - 1900) * 12 + month.monthValue - 1
 
+private fun YearMonth.weekRows() = (atDay(1).dayOfWeek.value - 1 + lengthOfMonth() + 6) / 7
+
 @OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
-internal fun CalendarScreen(entries: List<DayEntry>, busy: Boolean, periodDays: Int, developerMode: Boolean,
-                            reduceMotion: Boolean, edit: (LocalDate) -> Unit) {
-    val cellHeight = (60 * LocalDensity.current.fontScale.coerceAtLeast(1f)).dp
-    val today = LocalDate.now()
+internal fun CalendarScreen(
+    model: TrackerViewModel,
+    selected: LocalDate,
+    select: (LocalDate) -> Unit,
+    edit: () -> Unit,
+    care: () -> Unit,
+) {
+    val entries = model.entries
+    val today = model.today
+    val reduceMotion = model.reduceMotion
+    val cellHeight = (52 * LocalDensity.current.fontScale.coerceAtLeast(1f)).dp
+    val byDate = remember(entries) { entries.associateBy { it.date } }
+    val entry = byDate[selected]
     val timeline = remember(entries) { PhaseTimeline(entries) }
-    val pager = rememberPagerState(initialPage = monthIndex(YearMonth.from(today)), pageCount = { monthCount })
+    val pager = rememberPagerState(initialPage = monthIndex(YearMonth.from(selected)), pageCount = { monthCount })
     val scope = rememberCoroutineScope()
-    var selectedText by rememberSaveable { mutableStateOf(today.toString()) }
-    val selected = LocalDate.parse(selectedText)
     val month = firstMonth.plusMonths(pager.currentPage.toLong())
     var menu by remember { mutableStateOf(false) }
     var jumpYear by remember { mutableStateOf(month.year.toString()) }
     fun navigate(target: YearMonth, date: LocalDate = target.atDay(1)) {
-        selectedText = date.toString()
+        select(date)
         scope.launch {
             if (reduceMotion) pager.scrollToPage(monthIndex(target))
             else pager.animateScrollToPage(monthIndex(target))
@@ -59,17 +74,17 @@ internal fun CalendarScreen(entries: List<DayEntry>, busy: Boolean, periodDays: 
     fun returnToday() { navigate(YearMonth.from(today), today) }
     LaunchedEffect(pager.settledPage) {
         val settledMonth = firstMonth.plusMonths(pager.settledPage.toLong())
-        if (YearMonth.from(LocalDate.parse(selectedText)) != settledMonth) selectedText = settledMonth.atDay(1).toString()
+        if (YearMonth.from(selected) != settledMonth) select(settledMonth.atDay(1))
     }
-    Text(selected.format(calendarDateFormat), style = MaterialTheme.typography.titleMedium,
-        modifier = Modifier.fillMaxWidth().combinedClickable(onClick = {}, onDoubleClick = { returnToday() })
-            .semantics { contentDescription = "Selected date. Double tap to return to today" })
+    val rows = month.weekRows()
+    val gridHeight by animateDpAsState(cellHeight * rows, if (reduceMotion) snap() else tween(220), label = "month height")
+    val colors = MaterialTheme.colorScheme
     Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface) {
-        Column(Modifier.padding(horizontal = 8.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.padding(horizontal = 10.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) {
                     TextButton(onClick = { jumpYear = month.year.toString(); menu = true }, modifier = Modifier.testTag("month-picker")) {
-                        Text("${month.format(monthFormat)} ▾", fontFamily = FontFamily.Serif, fontSize = 20.sp)
+                        Text("${month.format(monthFormat)} ▾", style = MaterialTheme.typography.titleLarge)
                     }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, modifier = Modifier.heightIn(max = 420.dp)) {
                         Row(Modifier.width(280.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -86,74 +101,152 @@ internal fun CalendarScreen(entries: List<DayEntry>, busy: Boolean, periodDays: 
                         }
                     }
                 }
-                IconButton(onClick = { navigate(month.minusMonths(1)) }, enabled = pager.currentPage > 0,
-                    modifier = Modifier.semantics { contentDescription = "Previous month" }) { Text("↑", fontSize = 24.sp) }
-                IconButton(onClick = { navigate(month.plusMonths(1)) }, enabled = pager.currentPage < monthCount - 1,
-                    modifier = Modifier.semantics { contentDescription = "Next month" }) { Text("↓", fontSize = 24.sp) }
-            }
-            Text("Swipe to change month. Double-tap a day for today.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Row(Modifier.fillMaxWidth()) {
-                listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun").forEach {
-                    Text(it.take(1), Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall)
+                IconButton(onClick = { navigate(month.minusMonths(1)) }, enabled = pager.currentPage > 0) {
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous month")
+                }
+                IconButton(onClick = { navigate(month.plusMonths(1)) }, enabled = pager.currentPage < monthCount - 1) {
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next month")
                 }
             }
-            VerticalPager(state = pager, modifier = Modifier.fillMaxWidth().height(cellHeight * 6 + 40.dp).testTag("month-pager"),
+            Row(Modifier.fillMaxWidth()) {
+                listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun").forEach {
+                    Text(it.take(1), Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                }
+            }
+            HorizontalPager(state = pager, modifier = Modifier.fillMaxWidth().height(gridHeight).testTag("month-pager"),
                 key = { it }) { index ->
                 val pageMonth = firstMonth.plusMonths(index.toLong())
                 val offset = pageMonth.atDay(1).dayOfWeek.value - 1
-                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    repeat(6) { row ->
+                Column(Modifier.fillMaxSize()) {
+                    repeat(pageMonth.weekRows()) { row ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                             repeat(7) { column ->
                                 val day = row * 7 + column - offset + 1
                                 if (day !in 1..pageMonth.lengthOfMonth()) Spacer(Modifier.weight(1f).height(cellHeight))
                                 else {
                                     val date = pageMonth.atDay(day)
-                                    val record = entries.find { it.date == date }
-                                    val phase = timeline.phaseOn(date)
-                                    val expected = CyclePattern.expected(entries, date, periodDays)
-                                    val description = "${date.format(calendarDateFormat)}, ${record?.flow?.label ?: if (expected) "expected period, not logged" else "not logged"}${phase?.let { ", ${it.label}, carried from your log" } ?: ""}"
-                                    Surface(modifier = Modifier.weight(1f).height(cellHeight).clip(RoundedCornerShape(12.dp))
-                                        .combinedClickable(onClick = { selectedText = date.toString() }, onDoubleClick = { returnToday() })
-                                        .semantics { contentDescription = description }, shape = RoundedCornerShape(12.dp),
-                                        border = if (date == selected || date == today) BorderStroke(if (date == selected) 2.dp else 1.dp, MaterialTheme.colorScheme.primary) else null,
-                                        color = if (record?.flow?.isPeriod == true) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface) {
-                                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                                            Text(day.toString(), style = MaterialTheme.typography.bodyMedium)
-                                            Text(phase?.symbol ?: record?.flow?.symbol?.takeIf(String::isNotEmpty) ?: if (expected) "◇" else " ", fontSize = 16.sp)
-                                        }
-                                    }
+                                    CalendarDay(
+                                        date, today, selected, byDate[date], entries, timeline, model.periodDays,
+                                        select, ::returnToday, Modifier.weight(1f).height(cellHeight),
+                                    )
                                 }
                             }
                         }
                     }
                 }
             }
-            HorizontalDivider()
-            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Column(Modifier.weight(1f).widthIn(min = 180.dp)) {
-                    Text("🩸 Bleeding   · Spotting   ○ No bleeding", style = MaterialTheme.typography.bodySmall)
-                    Text("◇ Expected period · not logged", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Button(onClick = { edit(selected) }, enabled = !busy && (developerMode || selected <= today)) {
-                    Text(if (entries.any { it.date == selected }) "Edit this day" else "Log this day")
-                }
+            HorizontalDivider(Modifier.padding(horizontal = 8.dp))
+            FlowRow(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 6.dp), horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.Center, itemVerticalAlignment = Alignment.CenterVertically) {
+                Text(selected.format(calendarDateFormat), style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.combinedClickable(onClick = {}, onDoubleClick = { returnToday() })
+                        .semantics { contentDescription = "Selected date. Double tap to return to today" })
+                if (selected != today) TextButton(onClick = { returnToday() }) { Text("Today") }
             }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                CyclePhase.entries.forEach { Text(it.display, style = MaterialTheme.typography.bodySmall) }
+            Button(onClick = edit, enabled = !model.busy && !pager.isScrollInProgress && (model.developerMode || selected <= today),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp).heightIn(min = 50.dp)) {
+                Text(if (entry != null) "Edit this day" else "Log this day")
             }
-            Text("A phase carries forward from the day you mark it until the next phase or period start. Bleeding details are separate.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val phase = timeline.phaseOn(selected, today)
+            val details = listOfNotNull(
+                phase?.let { if (entry?.phase == null && entry?.periodStart != true) "${it.display} · carried forward" else it.display },
+                entry?.flow?.takeUnless { it == Flow.UNKNOWN }?.label,
+                if (entry?.periodStart == true) "Period started" else null,
+                entry?.pain?.let { "Pain $it/10" },
+                entry?.symptoms?.takeIf { it.isNotEmpty() }?.joinToString(", "),
+                entry?.note?.takeIf(String::isNotBlank),
+            )
+            if (details.isNotEmpty()) Text(details.joinToString(" · "), Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
         }
     }
-    val entry = entries.find { it.date == selected }
-    val selectedPhase = timeline.phaseOn(selected)
-    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(selected.format(calendarDateFormat), fontWeight = FontWeight.SemiBold)
-            Text(entry?.let { listOfNotNull(it.flow.label.takeUnless { label -> label == Flow.UNKNOWN.label }, selectedPhase?.let { phase -> "${phase.display} · from your log" },
-                if (it.periodStart) "Period started" else null, it.symptoms.takeIf { symptoms -> symptoms.isNotEmpty() }?.joinToString(", "), it.note.takeIf(String::isNotBlank)).ifEmpty { listOf("No daily details logged") }.joinToString("\n") }
-                ?: selectedPhase?.let { "${it.display} · carried from your last phase change. No daily details logged." }
-                ?: "Nothing logged. Select Log this day to add an entry.", style = MaterialTheme.typography.bodyMedium)
+    DayCareSummary(model, selected, care)
+    var showKey by rememberSaveable { mutableStateOf(false) }
+    Column {
+        TextButton(onClick = { showKey = !showKey }) {
+            Text(if (showKey) "Hide calendar key ▴" else "Calendar key ▾")
+        }
+        if (showKey) Column(Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("🩸 Bleeding   · Spotting   ○ No bleeding   • Entry", style = MaterialTheme.typography.bodySmall)
+            Text("◇ Expected period · not logged", style = MaterialTheme.typography.bodySmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                CyclePhase.entries.forEach { Text(it.display, style = MaterialTheme.typography.bodySmall) }
+            }
+            Text("A phase carries forward until the next change or period start. Bleeding is logged separately.",
+                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            Text("Swipe sideways to change month. Double-tap a day to return to today.", style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun CalendarDay(
+    date: LocalDate,
+    today: LocalDate,
+    selected: LocalDate,
+    record: DayEntry?,
+    entries: List<DayEntry>,
+    timeline: PhaseTimeline,
+    periodDays: Int,
+    select: (LocalDate) -> Unit,
+    returnToday: () -> Unit,
+    modifier: Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    val phase = timeline.phaseOn(date, today)
+    val expected = remember(entries, date, periodDays) {
+        CyclePattern.expected(entries, date, periodDays)
+    }
+    val marker = phase?.symbol ?: record?.flow?.symbol?.takeIf(String::isNotEmpty)
+        ?: if (expected) "◇" else if (record != null) "•" else ""
+    val description = listOfNotNull(date.format(calendarDateFormat),
+        record?.flow?.label ?: if (expected) "expected period, not logged" else "not logged",
+        phase?.label).joinToString(", ")
+    val shape = RoundedCornerShape(18.dp)
+    Surface(
+        modifier = modifier.padding(vertical = 2.dp).clip(shape)
+            .combinedClickable(onClick = { select(date) }, onDoubleClick = returnToday)
+            .semantics { contentDescription = description; this.selected = date == selected },
+        shape = shape,
+        border = if (date == today && date != selected) BorderStroke(1.dp, colors.primary) else null,
+        color = when {
+            date == selected -> colors.primary
+            record?.flow?.isPeriod == true -> colors.primaryContainer
+            else -> colors.surface
+        },
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            Text(date.dayOfMonth.toString(), style = MaterialTheme.typography.bodyMedium,
+                fontWeight = if (date == selected || date == today) FontWeight.Bold else FontWeight.Normal)
+            if (entries.isNotEmpty()) Text(marker.ifEmpty { " " }, fontSize = 15.sp, lineHeight = 18.sp)
+        }
+    }
+}
+
+@Composable
+private fun DayCareSummary(model: TrackerViewModel, date: LocalDate, open: () -> Unit) {
+    val due = model.care.plans.filter { it.due(date) }
+    val visits = model.care.appointments.filter { it.date == date }.sortedBy { it.time }
+    val doseLogs = model.care.doses.filter { it.date == date }.associateBy { it.planId }
+    Surface(onClick = open, shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Pills & plans", style = MaterialTheme.typography.titleMedium)
+                if (due.isEmpty() && visits.isEmpty()) {
+                    Text("No pills or visits scheduled for this day.", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                due.sortedBy { it.time }.forEach { plan ->
+                    Text(listOfNotNull(plan.time.toString(), plan.name, doseLogs[plan.id]?.status?.label).joinToString(" · "),
+                        style = MaterialTheme.typography.bodyMedium)
+                }
+                visits.forEach { visit ->
+                    Text("${visit.time} · ${visit.title}" + if (visit.completed) " · Completed" else "",
+                        style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Open care plans")
         }
     }
 }

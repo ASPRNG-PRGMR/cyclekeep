@@ -309,13 +309,14 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             onSaved()
         }
     }
-    fun delete(entry: DayEntry) {
+    fun delete(entry: DayEntry, onDeleted: () -> Unit = {}) {
         if (busy || loadError) return
         work {
             val next = entries.filter { it.date != entry.date }
             withContext(Dispatchers.IO) { store.save(next) }
             committedEntries(next)
             message = "Entry deleted. Exported backups are unchanged."
+            onDeleted()
         }
     }
     fun prepareExport(kind: String, password: CharArray = charArrayOf()) {
