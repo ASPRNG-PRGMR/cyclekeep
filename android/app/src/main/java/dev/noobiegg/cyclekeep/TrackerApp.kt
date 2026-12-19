@@ -494,7 +494,7 @@ private fun HistoryScreen(entries: List<DayEntry>, busy: Boolean, edit: (LocalDa
 @Composable
 private fun DataScreen(model: TrackerViewModel, backup: () -> Unit, restore: () -> Unit, csv: () -> Unit, undo: () -> Unit, care: () -> Unit) {
     PageTitle("Settings", "Make Cyclekeep yours")
-    ReminderSettings(model)
+    if (model.developerMode) DeveloperOptions(model) else ReminderSettings(model)
     AppUpdateCard(model)
     InfoCard("${model.entries.size} entries on this device", "Stored locally with a device-held encryption key. No account or analytics. Update checks contact GitHub; no history is sent. A separate app lock is not included yet; use your device screen lock.")
     Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface) {
@@ -532,23 +532,30 @@ private fun DataScreen(model: TrackerViewModel, backup: () -> Unit, restore: () 
     Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface) {
         Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Your pattern", style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Serif)
+            NumberPreference("Usual period length", model.periodDays, 1..14, model::choosePeriodDays)
+            NumberPreference("Usual cycle length", model.cycleDays, 15..90, model::chooseCycleDays)
+            Text("Period length marks expected days without filling in bleeding records. Cycle length helps catch accidental starts until four completed cycles are available.", style = MaterialTheme.typography.bodySmall)
+        }
+    }
+    OutlinedButton(onClick = care, modifier = Modifier.fillMaxWidth()) { Text("Care & plans") }
+    Text("Cyclekeep · private, on this device\nFor personal reference, not diagnosis or contraception. Keep a backup file outside your phone. A watch companion is planned.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (!model.developerMode) DeveloperOptions(model)
+}
+
+@Composable
+private fun DeveloperOptions(model: TrackerViewModel) {
+    Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface) {
+        Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            SettingSwitch("Developer mode", "Separate test history for logging, exports and restore. Exit to return to your own history.", model.developerMode) { model.chooseDeveloperMode(it) }
             if (model.developerMode) {
+                DeveloperReminderTests(model)
+                HorizontalDivider()
                 SettingSwitch("Learn from test cycles",
                     "Sandbox only. Compare a small on-device model with the median. It can adjust Today’s estimate by up to four days after 14 completed cycles.",
                     model.learnPattern, model::chooseLearning)
                 OutlinedButton(onClick = model::loadForecastSamples, enabled = !model.busy) {
                     Text("Replace test history with 20 alternating cycles")
                 }
-            }
-            NumberPreference("Usual period length", model.periodDays, 1..14, model::choosePeriodDays)
-            NumberPreference("Usual cycle length", model.cycleDays, 15..90, model::chooseCycleDays)
-            Text("Period length marks expected days without filling in bleeding records. Cycle length helps catch accidental starts until four completed cycles are available.", style = MaterialTheme.typography.bodySmall)
-        }
-    }
-    Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface) {
-        Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            SettingSwitch("Developer mode", "Separate test history for logging, exports and restore. Exit to return to your own history.", model.developerMode) { model.chooseDeveloperMode(it) }
-            if (model.developerMode) {
                 Text("Log any past or future test day, including consecutive period starts. Backups and restore apply only to this sandbox.", style = MaterialTheme.typography.bodySmall)
                 Button(onClick = { model.loadSamples() }, enabled = !model.busy) { Text("Load six sample cycles") }
                 OutlinedButton(onClick = { model.loadSamples(true) }, enabled = !model.busy) { Text("Reset test history") }
@@ -560,8 +567,6 @@ private fun DataScreen(model: TrackerViewModel, backup: () -> Unit, restore: () 
             }
         }
     }
-    OutlinedButton(onClick = care, modifier = Modifier.fillMaxWidth()) { Text("Care & plans") }
-    Text("Cyclekeep · private, on this device\nFor personal reference, not diagnosis or contraception. Keep a backup file outside your phone. A watch companion is planned.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable

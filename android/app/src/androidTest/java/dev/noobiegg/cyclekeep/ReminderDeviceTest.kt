@@ -36,6 +36,14 @@ class ReminderDeviceTest {
         val model = ready()
         val before = model.reminderPlan
         compose.onNodeWithText("Settings", useUnmergedTree = true).performClick()
+        compose.onNodeWithText("Preview notifications").assertDoesNotExist()
+        fun developerTop() = compose.onNodeWithContentDescription("Developer mode").getUnclippedBoundsInRoot().top
+        fun backupTop() = compose.onNodeWithText("Keep a second copy").getUnclippedBoundsInRoot().top
+        assertTrue(developerTop() > backupTop())
+        compose.onNodeWithContentDescription("Developer mode").performScrollTo().performClick()
+        compose.waitUntil(10000) { model.developerMode && !model.busy }
+        compose.onNodeWithContentDescription("Developer mode").assertIsDisplayed()
+        assertTrue(developerTop() < backupTop())
         compose.onNodeWithText("Preview notifications").performScrollTo().performClick()
         for (stage in ReminderStage.entries) {
             compose.onNodeWithText(stage.label).performClick()
@@ -48,7 +56,12 @@ class ReminderDeviceTest {
         assertEquals(Notification.VISIBILITY_SECRET, note.visibility)
         assertTrue(note.extras.getString(Notification.EXTRA_TITLE)!!.startsWith("Example"))
         assertEquals(before, model.reminderPlan)
-        manager.cancel(id)
+        compose.onNodeWithContentDescription("Developer mode").performScrollTo().performClick()
+        compose.waitUntil(10000) { !model.developerMode && !model.busy && notification(id) == null }
+        compose.onNodeWithText("Preview notifications").assertDoesNotExist()
+        compose.onNodeWithText("Cycle reminders").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Developer mode").assertIsNotDisplayed()
+        assertTrue(developerTop() > backupTop())
     }
 
     /** Explicit demonstration only. Capture the synthetic dialog, never the notification shade. */
@@ -56,6 +69,8 @@ class ReminderDeviceTest {
         assumeTrue(InstrumentationRegistry.getArguments().getString("showExamples") == "true")
         val model = ready()
         assumeTrue(model.entries.isEmpty())
+        compose.runOnUiThread { model.chooseDeveloperMode(true) }
+        compose.waitUntil(10000) { !model.busy }
         val allow = model.allowScreenshots
         try {
             compose.runOnUiThread {

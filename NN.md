@@ -1,6 +1,6 @@
 # A local next-period forecast for Cyclekeep
 
-**Implementation status · 18 December 2026.** Today uses the median for personal history. The two-weight model is available only under **Settings → Developer mode → Your pattern → Learn from test cycles**. The [experiment results](#experiment-results) support keeping it there. All model parameters and scores are derived from logged starts. Only the sandbox opt-in is saved.
+**Implementation status · 18 December 2026.** Today uses the median for personal history. The two-weight model is available only under **Settings → Developer mode → Learn from test cycles**. The [experiment results](#experiment-results) support keeping it there. All model parameters and scores are derived from logged starts. Only the sandbox opt-in is saved.
 
 **Original proposal.** Keep the existing median estimate available from five logged period starts. Test a tiny neural network that can move that estimate a few days earlier or later when a person's recent cycle lengths have predicted their next start. All fitting, evaluation and inference run on their Android device. The first implementation milestone is a forecasting experiment in the developer sandbox.
 

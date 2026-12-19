@@ -70,7 +70,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
 
     internal fun handleNotification(intent: Intent) {
         when (intent.action) {
-            CycleReminders.EXAMPLE -> example = CycleReminders.stage(intent)
+            CycleReminders.EXAMPLE -> if (developerMode) example = CycleReminders.stage(intent)
             CycleReminders.OPEN -> {
                 openCheckIn = true
                 runCatching { reminders.clearPosted() }
@@ -108,7 +108,16 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         updateAlarms(reset = true)
     }
 
+    internal fun requestUnlockTest() {
+        if (!developerMode) return
+        val snapshot = forecast ?: return
+        if (!UnlockService.requestTest(getApplication(), snapshot)) {
+            message = "Allow Cyclekeep to appear on top to test the window."
+        }
+    }
+
     internal fun sendExample(stage: ReminderStage) {
+        if (!developerMode) return
         val posted = runCatching { reminders.preview(stage) }.getOrDefault(false)
         message = if (posted) "Example sent. Check your notification panel."
             else "Allow notifications in Android settings to see the example."
@@ -204,6 +213,12 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         if (value) { realPeriodDays = periodDays; realCycleDays = cycleDays }
         else { periodDays = realPeriodDays; cycleDays = realCycleDays }
         clearForecast()
+        if (!value) {
+            example = null
+            UnlockService.cancelTest(getApplication())
+            reminders.clearExamples()
+            checkReminderPermission()
+        }
         developerMode = value
         learnPattern = value && prefs.getBoolean("sandboxLearning", false)
         preview = null
@@ -554,5 +569,9 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private fun canInstallUpdates() = getApplication<Application>().packageManager.canRequestPackageInstalls()
-    override fun onCleared() { output?.fill(0); super.onCleared() }
+    override fun onCleared() {
+        if (developerMode) UnlockService.cancelTest(getApplication())
+        output?.fill(0)
+        super.onCleared()
+    }
 }

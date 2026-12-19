@@ -12,6 +12,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.PowerManager
 import android.provider.Settings
+import androidx.compose.runtime.mutableStateOf
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import kotlinx.coroutines.CoroutineScope
@@ -32,26 +33,31 @@ class UnlockService : Service() {
         private const val BOOT = "cyclekeep.boot"
         internal const val STATUS_ID = 70
 
-        internal fun prefs(context: Context) = context.getSharedPreferences("daily-window", MODE_PRIVATE)
+        private fun prefs(context: Context) = context.getSharedPreferences("daily-window", MODE_PRIVATE)
 
-        internal const val TEST_NEXT = "testNextUnlock"
+        // Developer mode ends on process death. Keep its one-shot request in memory too.
+        private val testForecast = mutableStateOf<PeriodForecast?>(null)
+        internal val testPending get() = testForecast.value != null
 
-        internal fun testPending(context: Context) = prefs(context).getBoolean(TEST_NEXT, false)
-
-        internal fun requestTest(context: Context, requested: Boolean): Boolean {
-            if (requested && !resumeIfEnabled(context)) return false
-            prefs(context).edit { putBoolean(TEST_NEXT, requested) }
-            return true
+        internal fun requestTest(context: Context, forecast: PeriodForecast): Boolean {
+            testForecast.value = forecast
+            if (resumeIfEnabled(context)) return true
+            testForecast.value = null
+            return false
         }
+
+        internal fun cancelTest(context: Context) {
+            testForecast.value = null
+            if (!enabled(context)) context.stopService(Intent(context, UnlockService::class.java))
+        }
+
+        private fun needed(context: Context) = enabled(context) || testPending
 
         fun enabled(context: Context) = prefs(context).getBoolean("enabled", false)
 
         fun setEnabled(context: Context, enabled: Boolean): Boolean {
             if (enabled && !Settings.canDrawOverlays(context)) return false
-            prefs(context).edit {
-                putBoolean("enabled", enabled)
-                if (!enabled) remove(TEST_NEXT)
-            }
+            prefs(context).edit { putBoolean("enabled", enabled) }
             if (!enabled) {
                 context.stopService(Intent(context, UnlockService::class.java))
                 return true
@@ -62,7 +68,7 @@ class UnlockService : Service() {
         }
 
         fun resumeIfEnabled(context: Context, boot: Boolean = false): Boolean {
-            if (!enabled(context) || !Settings.canDrawOverlays(context)) return false
+            if (!needed(context) || !Settings.canDrawOverlays(context)) return false
             return runCatching {
                 val intent = Intent(context, UnlockService::class.java)
                 if (boot) intent.action = BOOT
@@ -95,8 +101,8 @@ class UnlockService : Service() {
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), flags)
         startForeground(STATUS_ID, Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_reminder)
-            .setContentTitle("Daily check-in is on")
-            .setContentText("Waiting for the first unlock of the day.")
+            .setContentTitle(if (enabled(this)) "Daily check-in is on" else "Unlock test is on")
+            .setContentText(if (enabled(this)) "Waiting for the first unlock of the day." else "Waiting for the next unlock.")
             .setVisibility(Notification.VISIBILITY_SECRET)
             .setOngoing(true)
             .setContentIntent(open)
@@ -110,8 +116,9 @@ class UnlockService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == STOP || !enabled(this) || !Settings.canDrawOverlays(this)) {
-            prefs(this).edit { putBoolean("enabled", false); remove(TEST_NEXT) }
+        if (intent?.action == STOP || !needed(this) || !Settings.canDrawOverlays(this)) {
+            prefs(this).edit { putBoolean("enabled", false) }
+            testForecast.value = null
             stopSelf()
             return START_NOT_STICKY
         }
@@ -127,8 +134,8 @@ class UnlockService : Service() {
     }
 
     private fun skipUnlock() =
-        !testPending(this) &&
-        prefs(this).getLong("lastShown", Long.MIN_VALUE) == LocalDate.now().toEpochDay()
+        !testPending && (!enabled(this) ||
+            prefs(this).getLong("lastShown", Long.MIN_VALUE) == LocalDate.now().toEpochDay())
 
     private fun awaitUnlock() {
         if (skipUnlock()) return
@@ -148,24 +155,23 @@ class UnlockService : Service() {
 
     private fun onUnlock() {
         val today = LocalDate.now()
-        if (!enabled(this) || !Settings.canDrawOverlays(this)) {
+        if (!needed(this) || !Settings.canDrawOverlays(this)) {
             setEnabled(this, false)
             return
         }
         if (pending?.isActive == true || window != null || !unlocked() || skipUnlock()) return
-        val testing = testPending(this)
+        val test = testForecast.value
         pending = scope.launch {
-            val result = withContext(Dispatchers.IO) {
+            val result = test ?: withContext(Dispatchers.IO) {
                 runCatching { CycleReminders(this@UnlockService).personalForecast(today) }.getOrNull()
             } ?: return@launch
-            if (!enabled(this@UnlockService) || !unlocked() || LocalDate.now() != today) return@launch
-            if (testing != testPending(this@UnlockService)) return@launch
+            if (!needed(this@UnlockService) || !unlocked() || LocalDate.now() != today) return@launch
+            if (test !== testForecast.value) return@launch
             val popup = CheckInWindow(this@UnlockService)
-            if (!popup.show(today, result, ::dismiss)) return@launch
+            if (!popup.show(today, result, test != null, ::dismiss)) return@launch
             window = popup
-            prefs(this@UnlockService).edit {
-                if (testing) remove(TEST_NEXT) else putLong("lastShown", today.toEpochDay())
-            }
+            if (test != null) testForecast.value = null
+            else prefs(this@UnlockService).edit { putLong("lastShown", today.toEpochDay()) }
             delay(60_000)
             dismiss()
         }
@@ -176,6 +182,7 @@ class UnlockService : Service() {
         pending?.cancel()
         window?.close()
         window = null
+        if (!needed(this)) stopSelf()
     }
 
     override fun onDestroy() {

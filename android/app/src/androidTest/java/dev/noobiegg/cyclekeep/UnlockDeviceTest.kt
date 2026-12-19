@@ -42,8 +42,8 @@ class UnlockDeviceTest {
         try {
             prefs.edit().remove("lastShown").apply()
             compose.onNodeWithText("Settings", useUnmergedTree = true).performClick()
-            compose.onNodeWithText("Preview daily window").performScrollTo().performClick()
-            compose.onNodeWithText("Dismiss for today").assertIsDisplayed().performClick()
+            compose.onNodeWithText("Preview daily window").assertDoesNotExist()
+            compose.onNodeWithText("Test on next unlock").assertDoesNotExist()
             assertFalse(prefs.contains("lastShown"))
             if (!enabled) compose.onNodeWithContentDescription("First unlock of the day").performScrollTo().performClick()
             compose.waitUntil(10000) { status() != null }
@@ -57,14 +57,19 @@ class UnlockDeviceTest {
             assertTrue(UnlockService.resumeIfEnabled(app, boot = true))
             Thread.sleep(600)
             compose.onNodeWithText("Dismiss for today").assertDoesNotExist()
+            compose.onNodeWithContentDescription("Developer mode").performScrollTo().performClick()
+            compose.waitUntil(10000) { model.developerMode && !model.busy && model.forecast != null }
+            compose.onNodeWithText("First unlock of the day").assertDoesNotExist()
+            compose.onNodeWithText("Preview daily window").performScrollTo().performClick()
+            compose.onNodeWithText("Dismiss test").assertIsDisplayed().performClick()
             compose.onNodeWithText("Test on next unlock").performScrollTo().performClick()
             compose.onNodeWithText("Cancel unlock test").performScrollTo().performClick()
-            assertFalse(UnlockService.testPending(app))
+            assertFalse(UnlockService.testPending)
             compose.onNodeWithText("Test on next unlock").performScrollTo().performClick()
-            assertTrue(UnlockService.testPending(app))
+            assertTrue(UnlockService.testPending)
             assertTrue(UnlockService.resumeIfEnabled(app, boot = true))
-            compose.waitUntil(5000) { !UnlockService.testPending(app) }
-            compose.onNodeWithText("Dismiss for today").assertIsDisplayed().performClick()
+            compose.waitUntil(5000) { !UnlockService.testPending }
+            compose.onNodeWithText("Dismiss test").assertIsDisplayed().performClick()
             assertEquals(LocalDate.now().toEpochDay(), prefs.getLong("lastShown", -1))
             assertTrue(UnlockService.resumeIfEnabled(app, boot = true))
             Thread.sleep(600)
@@ -72,10 +77,28 @@ class UnlockDeviceTest {
             compose.onNodeWithText("Test on next unlock").performScrollTo().performClick()
             status()!!.actions.single().actionIntent.send()
             compose.waitUntil(5000) { !UnlockService.enabled(app) && status() == null }
-            assertFalse(UnlockService.testPending(app))
+            assertFalse(UnlockService.testPending)
+            compose.onNodeWithText("Test on next unlock").performScrollTo().performClick()
+            compose.waitUntil(10000) { status() != null }
+            assertFalse(UnlockService.enabled(app))
+            assertTrue(UnlockService.resumeIfEnabled(app, boot = true))
+            compose.waitUntil(5000) { !UnlockService.testPending }
+            compose.onNodeWithText("Cyclekeep · Test").assertIsDisplayed()
+            compose.onNodeWithText("Dismiss test").performClick()
+            compose.waitUntil(5000) { status() == null }
+            assertFalse(UnlockService.enabled(app))
+            compose.onNodeWithText("Test on next unlock").performScrollTo().performClick()
+            compose.waitUntil(10000) { status() != null }
+            compose.onNodeWithText("Exit").performClick()
+            compose.waitUntil(10000) { !model.developerMode && !model.busy && status() == null }
+            assertFalse(UnlockService.testPending)
+            compose.onNodeWithText("Test on next unlock").assertDoesNotExist()
         } finally {
             prefs.edit().putLong("lastShown", previous).apply()
-            compose.runOnUiThread { model.chooseDailyWindow(enabled) }
+            compose.runOnUiThread {
+                if (model.developerMode) model.chooseDeveloperMode(false)
+                model.chooseDailyWindow(enabled)
+            }
         }
     }
 

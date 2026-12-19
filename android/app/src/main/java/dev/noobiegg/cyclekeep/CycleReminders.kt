@@ -93,6 +93,10 @@ internal class CycleReminders(private val context: Context) {
         return PendingIntent.getActivity(context, stage.ordinal, intent, FLAGS)
     }
 
+    fun clearExamples() {
+        ReminderStage.entries.forEach { notifications.cancel(SAMPLE_ID + it.ordinal) }
+    }
+
     fun preview(stage: ReminderStage) = post(stage, LocalDate.now().minusDays(stage.days), true)
 
     private fun post(stage: ReminderStage, estimate: LocalDate, sample: Boolean): Boolean {

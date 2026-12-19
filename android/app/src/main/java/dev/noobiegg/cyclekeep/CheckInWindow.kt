@@ -36,7 +36,7 @@ internal class CheckInWindow(private val context: Context) : SavedStateRegistryO
     override val savedStateRegistry get() = controller.savedStateRegistry
     private var content: ComposeView? = null
 
-    fun show(today: LocalDate, forecast: PeriodForecast, dismiss: () -> Unit): Boolean {
+    fun show(today: LocalDate, forecast: PeriodForecast, test: Boolean, dismiss: () -> Unit): Boolean {
         val type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         return try {
             val display = context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
@@ -54,11 +54,11 @@ internal class CheckInWindow(private val context: Context) : SavedStateRegistryO
             view.setViewTreeSavedStateRegistryOwner(this)
             view.setContent {
                 CyclekeepTheme(theme ?: "System") {
-                    DailyCard(today, forecast, dismiss) {
+                    DailyCard(today, forecast, dismiss, test = test, open = {
                         val intent = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         runCatching { context.startActivity(intent) }
                         dismiss()
-                    }
+                    })
                 }
             }
             val params = WindowManager.LayoutParams(
@@ -89,7 +89,7 @@ internal class CheckInWindow(private val context: Context) : SavedStateRegistryO
 }
 
 @Composable
-internal fun DailyCard(today: LocalDate, forecast: PeriodForecast, dismiss: () -> Unit, open: () -> Unit) {
+internal fun DailyCard(today: LocalDate, forecast: PeriodForecast, dismiss: () -> Unit, open: () -> Unit, test: Boolean = false) {
     val estimate = forecast.nextStart
     val remaining = estimate?.toEpochDay()?.minus(today.toEpochDay())
     val title = when {
@@ -110,14 +110,14 @@ internal fun DailyCard(today: LocalDate, forecast: PeriodForecast, dismiss: () -
         Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(painterResource(R.drawable.ic_reminder), null, Modifier.size(32.dp), tint = MaterialTheme.colorScheme.primary)
-                Text("Cyclekeep", style = MaterialTheme.typography.titleMedium)
+                Text(if (test) "Cyclekeep · Test" else "Cyclekeep", style = MaterialTheme.typography.titleMedium)
             }
             Text(today.format(DateTimeFormatter.ofPattern("EEEE, d MMMM")),
                 style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             Text(title, style = MaterialTheme.typography.headlineMedium, fontFamily = FontFamily.Serif)
             Text(body, style = MaterialTheme.typography.bodyMedium)
             Button(onClick = open, modifier = Modifier.fillMaxWidth()) { Text("Open Cyclekeep") }
-            TextButton(onClick = dismiss, modifier = Modifier.fillMaxWidth()) { Text("Dismiss for today") }
+            TextButton(onClick = dismiss, modifier = Modifier.fillMaxWidth()) { Text(if (test) "Dismiss test" else "Dismiss for today") }
         }
     }
 }
