@@ -6,10 +6,8 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.compose.ui.test.*
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
@@ -17,8 +15,7 @@ import java.time.format.DateTimeFormatter
 
 /** Navigation smoke only; it does not add, delete, or export user records. */
 @RunWith(AndroidJUnit4::class)
-class NavigationDeviceTest {
-    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+class NavigationDeviceTest : TrackerDeviceTest() {
 
     private fun screenshot(name: String) {
         compose.waitForIdle()
@@ -92,7 +89,7 @@ class NavigationDeviceTest {
             compose.onNodeWithText("Care").assertIsSelected()
             compose.onNodeWithText("Add pill plan").performScrollTo().assertIsDisplayed()
             compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
-            compose.onNodeWithText("App updates").assertIsDisplayed()
+            compose.onNodeWithText("App updates").performScrollTo().assertIsDisplayed()
         } finally {
             compose.runOnUiThread { model.setScreenshots(false) }
         }

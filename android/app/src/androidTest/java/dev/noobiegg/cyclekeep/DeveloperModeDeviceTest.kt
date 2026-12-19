@@ -4,17 +4,14 @@ import android.graphics.Bitmap
 import android.view.WindowManager
 import androidx.lifecycle.ViewModelProvider
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.*
-import org.junit.Rule
 import org.junit.Test
 import java.io.File
 import java.time.LocalDate
 
 /** All mutations use the developer store; never edits personal history. */
-class DeveloperModeDeviceTest {
-    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+class DeveloperModeDeviceTest : TrackerDeviceTest() {
     private fun ready(model: TrackerViewModel) { compose.waitUntil(10000) { !model.busy }; compose.waitUntil(10000) { model.message == null }; compose.waitForIdle() }
     private fun screenshot(name: String) {
         compose.waitForIdle()

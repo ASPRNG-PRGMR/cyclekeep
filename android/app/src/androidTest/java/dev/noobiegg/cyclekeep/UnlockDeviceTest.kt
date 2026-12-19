@@ -6,18 +6,15 @@ import android.content.Context
 import android.provider.Settings
 import android.view.WindowManager
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
-import org.junit.Rule
 import org.junit.Test
 import java.time.LocalDate
 
 /** Requires an unlocked, disposable Lab install with Appear on top allowed. */
-class UnlockDeviceTest {
-    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+class UnlockDeviceTest : TrackerDeviceTest() {
     private val app get() = compose.activity.application
 
     private fun ready(): TrackerViewModel {

@@ -34,6 +34,17 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     var care by mutableStateOf(CareData()); private set
     var preview by mutableStateOf<HistorySnapshot?>(null); private set
     var hasPrevious by mutableStateOf(false); private set
+    internal var tourPending by mutableStateOf(
+        !prefs.getBoolean("tourSeen", false) && application.packageManager
+            .getPackageInfo(application.packageName, 0).let { it.firstInstallTime == it.lastUpdateTime }
+    )
+        private set
+
+    internal fun finishTour() {
+        prefs.edit { putBoolean("tourSeen", true) }
+        tourPending = false
+    }
+
     var theme by mutableStateOf(prefs.getString("theme", "System") ?: "System"); private set
     var displayZoom by mutableIntStateOf(
         prefs.getInt("displayZoom", defaultDisplayZoom).takeIf { it in displayZoomOptions } ?: defaultDisplayZoom
@@ -435,7 +446,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         val logs = care.doses.filterNot { it.planId == plan.id && it.date == date }
         saveCare(care.copy(doses = if (status == null) logs else logs + PillLog(plan.id, date, status)))
     }
-    private fun installedVersion(): String {
+    internal fun installedVersion(): String {
         val app = getApplication<Application>()
         return requireNotNull(app.packageManager.getPackageInfo(app.packageName, 0).versionName)
     }

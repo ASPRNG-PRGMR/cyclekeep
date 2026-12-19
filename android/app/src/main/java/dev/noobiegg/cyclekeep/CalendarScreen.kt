@@ -144,7 +144,7 @@ internal fun CalendarScreen(
                 if (selected != today) TextButton(onClick = { returnToday() }) { Text("Today") }
             }
             Button(onClick = edit, enabled = !model.busy && !pager.isScrollInProgress && (model.developerMode || selected <= today),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp).heightIn(min = 50.dp)) {
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp).heightIn(min = 50.dp).tourTarget(TourStep.Log)) {
                 Text(if (entry != null) "Edit this day" else "Log this day")
             }
             val phase = timeline.phaseOn(selected, today)
@@ -205,7 +205,7 @@ private fun CalendarDay(
         phase?.label).joinToString(", ")
     val shape = RoundedCornerShape(18.dp)
     Surface(
-        modifier = modifier.padding(vertical = 2.dp).clip(shape)
+        modifier = modifier.padding(vertical = 2.dp).then(if (date == selected) Modifier.tourTarget(TourStep.Day) else Modifier).clip(shape)
             .combinedClickable(onClick = { select(date) }, onDoubleClick = returnToday)
             .semantics { contentDescription = description; this.selected = date == selected },
         shape = shape,

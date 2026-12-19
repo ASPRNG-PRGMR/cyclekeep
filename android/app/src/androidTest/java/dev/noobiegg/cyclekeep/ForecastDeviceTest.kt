@@ -4,19 +4,16 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.net.Uri
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
-import org.junit.Rule
 import org.junit.Test
 import java.io.File
 import java.time.LocalDate
 
 /** Only the isolated offline debug application may run these synthetic store tests. */
-class ForecastDeviceTest {
-    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+class ForecastDeviceTest : TrackerDeviceTest() {
     private val app get() = compose.activity.application
     private val model get() = ViewModelProvider(compose.activity)[TrackerViewModel::class.java]
 

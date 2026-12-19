@@ -1,6 +1,6 @@
 # Cyclekeep for Android · first iteration
 
-A Kotlin/Jetpack Compose app that keeps health data offline on phones and tablets. It opens with an empty history.
+A Kotlin/Jetpack Compose app that keeps health data offline on phones and tablets. It opens with an empty history. The first-run walkthrough highlights controls in the app. Tap a highlighted control or **Next** to advance, or use **Auto** to advance every five seconds. **Pause** stops automatic playback. The practice check-in is discarded. Replay it from **Settings → Info → How to use Cyclekeep**.
 
 ## Included
 
@@ -39,7 +39,7 @@ After the first unlock it observes each local day, the app reads the encrypted p
 
 ## Pattern settings and developer mode
 
-In **Settings → Your pattern**, set usual period length (1–14 days) and cycle length (15–90 days). Defaults are five and 28 days; these are editable preferences, not a diagnosis. The calendar marks expected period days with ◇, separately from recorded bleeding. These markers stop at the preferred duration or an explicit no-bleeding/spotting entry; they never create records or appear as observed bleeding in exports. Pattern preferences remain device-local and are not included in portable history backups.
+In **Care → Your pattern**, set usual period length (1–14 days) and cycle length (15–90 days). Defaults are five and 28 days; these are editable preferences, not a diagnosis. The calendar marks expected period days with ◇, separately from recorded bleeding. These markers stop at the preferred duration or an explicit no-bleeding/spotting entry; they never create records or appear as observed bleeding in exports. Pattern preferences remain device-local and are not included in portable history backups.
 
 In personal mode, a new start within the preferred period duration of an existing start is blocked in the form and save layer, including backdated entries. Edit the original start to correct its date. Before the expected next cycle, a new start requires explicit early-period confirmation. Existing starts remain editable so old mistakes can be corrected. Existing histories and imports are not silently rewritten. Cycle phases cannot be confirmed from dates, so a new real period is never blocked until four inferred phases have elapsed.
 

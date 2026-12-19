@@ -9,17 +9,14 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.ViewModelProvider
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
-import org.junit.Rule
 import org.junit.Test
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
-class ReminderDeviceTest {
-    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+class ReminderDeviceTest : TrackerDeviceTest() {
     private val app get() = compose.activity.application
     private val manager get() = app.getSystemService(NotificationManager::class.java)
     private fun notification(id: Int) = manager.activeNotifications.firstOrNull { it.id == id }?.notification
@@ -59,7 +56,7 @@ class ReminderDeviceTest {
         compose.onNodeWithContentDescription("Developer mode").performScrollTo().performClick()
         compose.waitUntil(10000) { !model.developerMode && !model.busy && notification(id) == null }
         compose.onNodeWithText("Preview notifications").assertDoesNotExist()
-        compose.onNodeWithText("Cycle reminders").assertIsDisplayed()
+        compose.onNodeWithText("Cycle reminders").performScrollTo().assertIsDisplayed()
         compose.onNodeWithContentDescription("Developer mode").assertIsNotDisplayed()
         assertTrue(developerTop() > backupTop())
     }

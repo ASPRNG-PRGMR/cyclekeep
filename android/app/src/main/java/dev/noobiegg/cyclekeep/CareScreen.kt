@@ -6,6 +6,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.sp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -45,7 +51,8 @@ private fun CareSummary(model: TrackerViewModel) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun CareScreen(model: TrackerViewModel, initialDate: LocalDate) {
-    var section by rememberSaveable { mutableIntStateOf(0) }
+    var selectedSection by rememberSaveable { mutableIntStateOf(0) }
+    val section = if (LocalTour.current?.step == TourStep.Lengths) 3 else selectedSection
     var dateText by rememberSaveable(initialDate) { mutableStateOf(initialDate.toString()) }
     val date = LocalDate.parse(dateText)
     var editingPlan by remember { mutableStateOf<PillPlan?>(null) }
@@ -57,11 +64,12 @@ internal fun CareScreen(model: TrackerViewModel, initialDate: LocalDate) {
     Text("Care & plans", style = MaterialTheme.typography.headlineMedium)
     Text("Your pace. Your notes. Saved privately on this device.")
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf("💊 Pills", "🩺 Visits", "🌷 Guides").forEachIndexed { index, title ->
-            FilterChip(selected = section == index, onClick = { section = index }, label = { Text(title) }, modifier = Modifier.heightIn(min = 48.dp))
+        listOf("💊 Pills", "🩺 Visits", "🌷 Guides", "Your pattern").forEachIndexed { index, title ->
+            FilterChip(selected = section == index, onClick = { selectedSection = index }, label = { Text(title) },
+                modifier = Modifier.heightIn(min = 48.dp).then(if (index == 3) Modifier.tourTarget(TourStep.Pattern) else Modifier))
         }
     }
-    CareSummary(model)
+    if (section != 3) CareSummary(model)
     when (section) {
         0 -> {
             DateButton("Checklist day", date, { dateText = it.toString() }, pastOnly = !model.developerMode)
@@ -112,6 +120,13 @@ internal fun CareScreen(model: TrackerViewModel, initialDate: LocalDate) {
             }
         }
         2 -> CareGuide()
+        3 -> CareCard("Cycle and period lengths") {
+            Column(Modifier.tourTarget(TourStep.Lengths)) {
+                NumberPreference("Usual period length", model.periodDays, 1..14, model::choosePeriodDays)
+                NumberPreference("Usual cycle length", model.cycleDays, 15..90, model::chooseCycleDays)
+            }
+            Text("Period length marks expected days without filling in bleeding records. Cycle length helps catch accidental starts until four completed cycles are available.", style = MaterialTheme.typography.bodySmall)
+        }
     }
     if (addPlan || editingPlan != null) PillPlanDialog(editingPlan, model.busy, model.reduceMotion, { addPlan = false; editingPlan = null }) { next ->
         model.saveCare(model.care.copy(plans = model.care.plans.filterNot { it.id == next.id } + next)) { addPlan = false; editingPlan = null }
@@ -221,5 +236,19 @@ internal fun PainInput(pain: Int?, duration: PainDuration?, change: (Int?, PainD
             PainDuration.entries.forEach { option -> FilterChip(selected = duration == option, onClick = { change(pain, if (duration == option) null else option) }, label = { Text(option.label) }, modifier = Modifier.heightIn(min = 48.dp)) }
         }
         if (pain >= 7 || duration == PainDuration.ONGOING) Text(painAdvice, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+    }
+}
+
+@Composable
+private fun NumberPreference(title: String, value: Int, range: IntRange, change: (Int) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, Modifier.weight(1f))
+        IconButton(onClick = { change(value - 1) }, enabled = value > range.first) {
+            Text("−", modifier = Modifier.semantics { contentDescription = "Decrease $title" }, fontSize = 24.sp)
+        }
+        Text("$value d", style = MaterialTheme.typography.labelLarge)
+        IconButton(onClick = { change(value + 1) }, enabled = value < range.last) {
+            Icon(Icons.Default.Add, "Increase $title")
+        }
     }
 }

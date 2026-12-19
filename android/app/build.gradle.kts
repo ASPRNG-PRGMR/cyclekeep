@@ -13,8 +13,8 @@ android {
         applicationId = "dev.noobiegg.cyclekeep"
         minSdk = 29
         targetSdk = 36
-        versionCode = 12
-        versionName = "0.2.10"
+        versionCode = 13
+        versionName = "0.3.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     // Opt-in, isolated instrumentation target for offline forecast and storage tests.

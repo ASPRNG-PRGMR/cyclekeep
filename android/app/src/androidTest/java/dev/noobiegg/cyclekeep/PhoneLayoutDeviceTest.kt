@@ -11,16 +11,13 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
-import org.junit.Rule
 import org.junit.Test
 import java.io.File
 
-class PhoneLayoutDeviceTest {
-    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+class PhoneLayoutDeviceTest : TrackerDeviceTest() {
     private fun ready(model: TrackerViewModel) { compose.waitUntil(10000) { !model.busy }; compose.waitForIdle() }
     private fun capture(name: String) {
         compose.waitForIdle()

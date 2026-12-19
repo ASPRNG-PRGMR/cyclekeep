@@ -10,18 +10,15 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.Density
 import androidx.lifecycle.ViewModelProvider
 import org.junit.Assert.*
-import org.junit.Rule
 import org.junit.Test
 import java.io.File
 import java.time.LocalDate
 import java.time.LocalTime
 
-class CareDeviceTest {
-    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+class CareDeviceTest : TrackerDeviceTest() {
     private fun ready(model: TrackerViewModel) { compose.waitUntil(15000) { !model.busy }; compose.waitUntil(10000) { model.message == null }; compose.waitForIdle() }
     private fun tap(text: String) { compose.onNodeWithText(text).performScrollTo().performClick(); compose.waitForIdle() }
     private fun capture(name: String) {
