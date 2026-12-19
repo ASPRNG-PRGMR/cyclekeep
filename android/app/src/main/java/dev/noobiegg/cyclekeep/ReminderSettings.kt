@@ -2,6 +2,7 @@ package dev.noobiegg.cyclekeep
 
 import android.Manifest
 import android.content.Intent
+import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
@@ -14,6 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -162,6 +164,30 @@ private fun DailyWindowSettings(model: TrackerViewModel) {
             model.chooseDailyWindow(enabled)
         } else {
             overlay.launch(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, "package:${context.packageName}".toUri()))
+        }
+    }
+    if (model.dailyWindow) {
+        var pending by remember { mutableStateOf(UnlockService.testPending(context)) }
+        var failed by remember { mutableStateOf(false) }
+        DisposableEffect(context) {
+            val prefs = UnlockService.prefs(context)
+            val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+                if (key == UnlockService.TEST_NEXT) pending = UnlockService.testPending(context)
+                if (key == "enabled") model.checkReminderPermission()
+            }
+            prefs.registerOnSharedPreferenceChangeListener(listener)
+            onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+        }
+        OutlinedButton(onClick = {
+            failed = !UnlockService.requestTest(context, !pending)
+        }, modifier = Modifier.fillMaxWidth()) {
+            Text(if (pending) "Cancel unlock test" else "Test on next unlock")
+        }
+        if (pending) {
+            Text("Lock and unlock your device to see the window once. Your daily schedule stays the same.",
+                style = MaterialTheme.typography.bodySmall)
+        } else if (failed) {
+            Text("Couldn’t start the test. Check Appear on top and try again.", color = MaterialTheme.colorScheme.error)
         }
     }
     TextButton(onClick = { preview = true }) { Text("Preview daily window") }

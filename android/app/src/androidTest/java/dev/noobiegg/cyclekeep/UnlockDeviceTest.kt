@@ -57,8 +57,22 @@ class UnlockDeviceTest {
             assertTrue(UnlockService.resumeIfEnabled(app, boot = true))
             Thread.sleep(600)
             compose.onNodeWithText("Dismiss for today").assertDoesNotExist()
+            compose.onNodeWithText("Test on next unlock").performScrollTo().performClick()
+            compose.onNodeWithText("Cancel unlock test").performScrollTo().performClick()
+            assertFalse(UnlockService.testPending(app))
+            compose.onNodeWithText("Test on next unlock").performScrollTo().performClick()
+            assertTrue(UnlockService.testPending(app))
+            assertTrue(UnlockService.resumeIfEnabled(app, boot = true))
+            compose.waitUntil(5000) { !UnlockService.testPending(app) }
+            compose.onNodeWithText("Dismiss for today").assertIsDisplayed().performClick()
+            assertEquals(LocalDate.now().toEpochDay(), prefs.getLong("lastShown", -1))
+            assertTrue(UnlockService.resumeIfEnabled(app, boot = true))
+            Thread.sleep(600)
+            compose.onNodeWithText("Dismiss for today").assertDoesNotExist()
+            compose.onNodeWithText("Test on next unlock").performScrollTo().performClick()
             status()!!.actions.single().actionIntent.send()
             compose.waitUntil(5000) { !UnlockService.enabled(app) && status() == null }
+            assertFalse(UnlockService.testPending(app))
         } finally {
             prefs.edit().putLong("lastShown", previous).apply()
             compose.runOnUiThread { model.chooseDailyWindow(enabled) }

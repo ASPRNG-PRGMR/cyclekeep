@@ -32,13 +32,26 @@ class UnlockService : Service() {
         private const val BOOT = "cyclekeep.boot"
         internal const val STATUS_ID = 70
 
-        private fun prefs(context: Context) = context.getSharedPreferences("daily-window", MODE_PRIVATE)
+        internal fun prefs(context: Context) = context.getSharedPreferences("daily-window", MODE_PRIVATE)
+
+        internal const val TEST_NEXT = "testNextUnlock"
+
+        internal fun testPending(context: Context) = prefs(context).getBoolean(TEST_NEXT, false)
+
+        internal fun requestTest(context: Context, requested: Boolean): Boolean {
+            if (requested && !resumeIfEnabled(context)) return false
+            prefs(context).edit { putBoolean(TEST_NEXT, requested) }
+            return true
+        }
 
         fun enabled(context: Context) = prefs(context).getBoolean("enabled", false)
 
         fun setEnabled(context: Context, enabled: Boolean): Boolean {
             if (enabled && !Settings.canDrawOverlays(context)) return false
-            prefs(context).edit { putBoolean("enabled", enabled) }
+            prefs(context).edit {
+                putBoolean("enabled", enabled)
+                if (!enabled) remove(TEST_NEXT)
+            }
             if (!enabled) {
                 context.stopService(Intent(context, UnlockService::class.java))
                 return true
@@ -98,7 +111,7 @@ class UnlockService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == STOP || !enabled(this) || !Settings.canDrawOverlays(this)) {
-            prefs(this).edit { putBoolean("enabled", false) }
+            prefs(this).edit { putBoolean("enabled", false); remove(TEST_NEXT) }
             stopSelf()
             return START_NOT_STICKY
         }
@@ -113,11 +126,12 @@ class UnlockService : Service() {
             !keyguard.isKeyguardLocked && !keyguard.isDeviceLocked
     }
 
-    private fun shownToday() =
+    private fun skipUnlock() =
+        !testPending(this) &&
         prefs(this).getLong("lastShown", Long.MIN_VALUE) == LocalDate.now().toEpochDay()
 
     private fun awaitUnlock() {
-        if (shownToday()) return
+        if (skipUnlock()) return
         unlockCheck?.cancel()
         unlockCheck = scope.launch {
             // Samsung can still report the keyguard during the wake transition. Watch only
@@ -138,16 +152,20 @@ class UnlockService : Service() {
             setEnabled(this, false)
             return
         }
-        if (pending?.isActive == true || window != null || !unlocked() || shownToday()) return
+        if (pending?.isActive == true || window != null || !unlocked() || skipUnlock()) return
+        val testing = testPending(this)
         pending = scope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching { CycleReminders(this@UnlockService).personalForecast(today) }.getOrNull()
             } ?: return@launch
             if (!enabled(this@UnlockService) || !unlocked() || LocalDate.now() != today) return@launch
+            if (testing != testPending(this@UnlockService)) return@launch
             val popup = CheckInWindow(this@UnlockService)
             if (!popup.show(today, result, ::dismiss)) return@launch
             window = popup
-            prefs(this@UnlockService).edit { putLong("lastShown", today.toEpochDay()) }
+            prefs(this@UnlockService).edit {
+                if (testing) remove(TEST_NEXT) else putLong("lastShown", today.toEpochDay())
+            }
             delay(60_000)
             dismiss()
         }

@@ -27,7 +27,7 @@ The personal estimate needs five logged starts. Future reminders follow the medi
 
 ### Daily window
 
-**Settings → Next period → First unlock of the day** is independent of the timed reminders. Allow **Appear on top** for the installed app when Android prompts. **Preview daily window** displays the card in the app without using up today's check-in.
+**Settings → Next period → First unlock of the day** is independent of the timed reminders. Allow **Appear on top** for the installed app when Android prompts. **Preview daily window** displays the card in the app without using up today's check-in. With the daily window on, tap **Test on next unlock**, then lock and unlock your device. This shows the real window once even if it appeared earlier today. **Cancel unlock test** or turning off the daily window clears the request.
 
 The optional [foreground service](https://developer.android.com/develop/background-work/services/fgs/service-types#special-use) listens for Android’s [user-present broadcast](https://developer.android.com/reference/android/content/Intent#ACTION_USER_PRESENT). It checks the wake transition for up to 32 seconds because some devices clear the lock screen shortly after the first screen-on event. Its ongoing notification includes **Stop**, which turns off this feature. The app requests a restart after reboot and app replacement. Force-stopping the app or restricting background operation may prevent delivery. Reopen the app to resume if the switch is still on.
 
