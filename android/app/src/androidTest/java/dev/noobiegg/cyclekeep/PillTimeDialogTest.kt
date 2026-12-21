@@ -29,7 +29,7 @@ class PillTimeDialogTest {
             var result: LocalTime? = null
             compose.setContent {
                 CyclekeepTheme("Light") {
-                    PillTimeDialog(LocalTime.MIDNIGHT, reduceMotion = false, dismiss = {}) { result = it }
+                    CareTimeDialog("Pill time", LocalTime.MIDNIGHT, reduceMotion = false, dismiss = {}) { result = it }
                 }
             }
             val hour = compose.onNodeWithText("Hour")

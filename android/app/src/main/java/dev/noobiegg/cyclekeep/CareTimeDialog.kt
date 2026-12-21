@@ -51,7 +51,8 @@ private fun displayHour(hour: Int, use24Hour: Boolean): String =
     if (use24Hour) twoDigits(hour) else ((hour + 11) % 12 + 1).toString()
 
 @Composable
-internal fun PillTimeDialog(
+internal fun CareTimeDialog(
+    title: String,
     initial: LocalTime,
     reduceMotion: Boolean,
     dismiss: () -> Unit,
@@ -137,7 +138,7 @@ internal fun PillTimeDialog(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 ClockRow {
-                    Text("Pill time", style = MaterialTheme.typography.headlineSmall)
+                    Text(title, style = MaterialTheme.typography.headlineSmall)
                     TextButton(enabled = selection != null, onClick = {
                         selection?.let {
                             pm = it.hour >= 12
@@ -201,7 +202,7 @@ internal fun PillTimeDialog(
                     targetState = keypad,
                     modifier = Modifier.fillMaxWidth().height(inputSize),
                     animationSpec = tween(if (reduceMotion) 0 else 160),
-                    label = "Pill time input",
+                    label = "Time input",
                 ) { showKeys ->
                     if (showKeys) {
                         TimeKeypad(::enter)

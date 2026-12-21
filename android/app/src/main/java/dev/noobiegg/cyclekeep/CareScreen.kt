@@ -131,7 +131,7 @@ internal fun CareScreen(model: TrackerViewModel, initialDate: LocalDate) {
     if (addPlan || editingPlan != null) PillPlanDialog(editingPlan, model.busy, model.reduceMotion, { addPlan = false; editingPlan = null }) { next ->
         model.saveCare(model.care.copy(plans = model.care.plans.filterNot { it.id == next.id } + next)) { addPlan = false; editingPlan = null }
     }
-    if (addVisit || editingVisit != null) AppointmentDialog(editingVisit, model.busy, { addVisit = false; editingVisit = null }) { next ->
+    if (addVisit || editingVisit != null) AppointmentDialog(editingVisit, model.busy, model.reduceMotion, { addVisit = false; editingVisit = null }) { next ->
         model.saveCare(model.care.copy(appointments = model.care.appointments.filterNot { it.id == next.id } + next)) { addVisit = false; editingVisit = null }
     }
     deletePlan?.let { plan -> CareDeleteDialog("Delete ${plan.name}?", "This also removes its taken/skipped history. Exported backups are unchanged.", model.busy, { deletePlan = null }) {
@@ -164,7 +164,6 @@ private fun PillPlanDialog(existing: PillPlan?, busy: Boolean, reduceMotion: Boo
     var start by remember { mutableStateOf(existing?.start ?: LocalDate.now()) }
     var end by remember { mutableStateOf(existing?.end ?: LocalDate.now()) }
     var time by remember { mutableStateOf(existing?.time ?: LocalTime.of(9, 0)) }
-    var pickingTime by rememberSaveable { mutableStateOf(false) }
     var taking by remember { mutableStateOf(existing?.takingDays?.toString() ?: "1") }
     var breaks by remember { mutableStateOf(existing?.breakDays?.toString() ?: "0") }
     var note by remember { mutableStateOf(existing?.instructions ?: "") }
@@ -175,10 +174,7 @@ private fun PillPlanDialog(existing: PillPlan?, busy: Boolean, reduceMotion: Boo
             OutlinedTextField(name, { if (it.length <= 80) name = it }, label = { Text("Pill name") }, modifier = Modifier.fillMaxWidth())
             DateButton("Start", start, { start = it })
             DateButton("End (inclusive)", end, { end = it })
-            OutlinedButton(
-                onClick = { pickingTime = true },
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-            ) { Text("Pill time · ${time.format(careTimeFormat)}") }
+            TimeButton("Pill time", time, reduceMotion) { time = it }
             OutlinedTextField(taking, { taking = it.take(3) }, label = { Text("Taking days per repeat") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
             OutlinedTextField(breaks, { breaks = it.take(3) }, label = { Text("Break days per repeat") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), supportingText = { Text("0 means daily, with no planned breaks.") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(note, { if (it.length <= 500) note = it }, label = { Text("Prescribed instructions (optional)") }, modifier = Modifier.fillMaxWidth())
@@ -192,30 +188,39 @@ private fun PillPlanDialog(existing: PillPlan?, busy: Boolean, reduceMotion: Boo
             next.validate(); save(next)
         } catch (_: Exception) { error = "Check the name, date order, taking days (1–365) and break days (0–365)." }
     }) { Text("Save plan") } }, dismissButton = { TextButton(onClick = dismiss, enabled = !busy) { Text("Cancel") } })
-    if (pickingTime) PillTimeDialog(time, reduceMotion, dismiss = { pickingTime = false }) {
-        time = it
+}
+
+@Composable
+private fun TimeButton(label: String, time: LocalTime, reduceMotion: Boolean, select: (LocalTime) -> Unit) {
+    var pickingTime by rememberSaveable { mutableStateOf(false) }
+    OutlinedButton(
+        onClick = { pickingTime = true },
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+    ) { Text("$label · ${time.format(careTimeFormat)}") }
+    if (pickingTime) CareTimeDialog(label, time, reduceMotion, dismiss = { pickingTime = false }) {
+        select(it)
         pickingTime = false
     }
 }
 
 @Composable
-private fun AppointmentDialog(existing: Appointment?, busy: Boolean, dismiss: () -> Unit, save: (Appointment) -> Unit) {
+private fun AppointmentDialog(existing: Appointment?, busy: Boolean, reduceMotion: Boolean, dismiss: () -> Unit, save: (Appointment) -> Unit) {
     var title by remember { mutableStateOf(existing?.title ?: "") }
     var date by remember { mutableStateOf(existing?.date ?: LocalDate.now()) }
-    var time by remember { mutableStateOf(existing?.time?.format(careTimeFormat) ?: "09:00") }
+    var time by remember { mutableStateOf(existing?.time ?: LocalTime.of(9, 0)) }
     var note by remember { mutableStateOf(existing?.note ?: "") }
     var error by remember { mutableStateOf(false) }
     AlertDialog(onDismissRequest = { if (!busy) dismiss() }, title = { Text(if (existing == null) "Plan a visit" else "Edit appointment") }, text = {
         Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             OutlinedTextField(title, { if (it.length <= 80) title = it }, label = { Text("Doctor or clinic") }, modifier = Modifier.fillMaxWidth())
             DateButton("Visit date", date, { date = it })
-            OutlinedTextField(time, { time = it.take(5) }, label = { Text("Visit time (HH:mm)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            TimeButton("Visit time", time, reduceMotion) { time = it }
             OutlinedTextField(note, { if (it.length <= 500) note = it }, label = { Text("Questions, place or notes") }, minLines = 3, modifier = Modifier.fillMaxWidth())
-            if (error) Text("Enter a title and a valid 24-hour time, such as 09:30.", color = MaterialTheme.colorScheme.error)
+            if (error) Text("Enter a doctor or clinic name.", color = MaterialTheme.colorScheme.error)
         }
     }, confirmButton = { Button(enabled = !busy, onClick = {
         try {
-            val next = Appointment(existing?.id ?: java.util.UUID.randomUUID().toString(), title.trim(), date, LocalTime.parse(time), note.trim(), existing?.completed ?: false)
+            val next = Appointment(existing?.id ?: java.util.UUID.randomUUID().toString(), title.trim(), date, time, note.trim(), existing?.completed ?: false)
             next.validate(); save(next)
         } catch (_: Exception) { error = true }
     }) { Text("Save appointment") } }, dismissButton = { TextButton(onClick = dismiss, enabled = !busy) { Text("Cancel") } })
