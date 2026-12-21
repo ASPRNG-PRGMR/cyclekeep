@@ -1,6 +1,6 @@
 # Cyclekeep for Android · first iteration
 
-A Kotlin/Jetpack Compose app that keeps health data offline on phones and tablets. It opens with an empty history. The first-run walkthrough highlights controls in the app. Tap a highlighted control or **Next** to advance, or use **Auto** to advance every five seconds. **Pause** stops automatic playback. The practice check-in is discarded. Replay it from **Settings → Info → How to use Cyclekeep**.
+A Kotlin/Jetpack Compose app that keeps health data offline on phones and tablets. It opens with an empty history. The first-run walkthrough highlights controls in the app. Tap a highlighted control or **Next** to advance, or use **Auto** to advance every five seconds. **Pause** stops automatic playback. The practice check-in is discarded. Replay it from **Info → How to use Cyclekeep**.
 
 ## Included
 
