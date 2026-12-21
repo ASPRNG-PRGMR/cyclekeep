@@ -45,7 +45,6 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -225,7 +224,7 @@ private fun TrackerContent(model: TrackerViewModel, contentWidth: Dp, previewPad
         ) { padding ->
             Box(Modifier.fillMaxSize().padding(padding).padding(top = previewPadding.calculateTopPadding()), contentAlignment = Alignment.TopCenter) {
                 Column(Modifier.widthIn(max = contentWidth).fillMaxWidth().padding(horizontal = 16.dp)) {
-                    CyclekeepHeader(model.developerMode)
+                    CyclekeepHeader(model.developerMode) { showInfo = true }
                     if (model.developerMode) Surface(modifier = Modifier.padding(bottom = 16.dp), color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(12.dp)) {
                         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text("Developer test history", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
@@ -261,7 +260,7 @@ private fun TrackerContent(model: TrackerViewModel, contentWidth: Dp, previewPad
                                     TrackerTab.History -> HistoryScreen(model.entries, model.busy) { editing = it }
                                     TrackerTab.Care -> CareScreen(model, checklistDate ?: model.today)
                                     TrackerTab.Settings -> DataScreen(model, { passwordMode = "export" }, { import.launch(arrayOf("*/*")) },
-                                        { csvConfirm = true }, { undoConfirm = true }, { checklistDate = null; careReturnTab = screen.tab; tab = TrackerTab.Care }, { showInfo = true })
+                                        { csvConfirm = true }, { undoConfirm = true }, { checklistDate = null; careReturnTab = screen.tab; tab = TrackerTab.Care })
                                 }
                             }
                         }
@@ -304,7 +303,7 @@ private fun TrackerContent(model: TrackerViewModel, contentWidth: Dp, previewPad
 }
 
 @Composable
-private fun CyclekeepHeader(developerMode: Boolean) {
+private fun CyclekeepHeader(developerMode: Boolean, info: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Row(
         Modifier.fillMaxWidth().padding(16.dp),
@@ -319,12 +318,15 @@ private fun CyclekeepHeader(developerMode: Boolean) {
                 modifier = Modifier.width(156.dp).aspectRatio(273f / 56f),
             )
         }
-        Text(
-            if (developerMode) "TEST" else "PRIVATE",
-            style = MaterialTheme.typography.labelMedium,
-            letterSpacing = 0.8.sp,
-            color = if (colors.background.luminance() < 0.5f) colors.primary else colors.onPrimaryContainer,
-        )
+        if (developerMode) {
+            Text("TEST", style = MaterialTheme.typography.labelMedium, color = colors.primary)
+            Spacer(Modifier.width(8.dp))
+        }
+        OutlinedButton(onClick = info, contentPadding = PaddingValues(horizontal = 12.dp)) {
+            Icon(Icons.Default.Info, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(4.dp))
+            Text("Info", style = MaterialTheme.typography.labelMedium)
+        }
     }
 }
 
@@ -590,7 +592,7 @@ private fun HistoryScreen(entries: List<DayEntry>, busy: Boolean, edit: (LocalDa
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DataScreen(model: TrackerViewModel, backup: () -> Unit, restore: () -> Unit, csv: () -> Unit, undo: () -> Unit, care: () -> Unit, info: () -> Unit) {
+private fun DataScreen(model: TrackerViewModel, backup: () -> Unit, restore: () -> Unit, csv: () -> Unit, undo: () -> Unit, care: () -> Unit) {
     Text("Settings", style = MaterialTheme.typography.headlineMedium)
     if (model.developerMode) DeveloperOptions(model)
     Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface) {
@@ -631,11 +633,6 @@ private fun DataScreen(model: TrackerViewModel, backup: () -> Unit, restore: () 
     OutlinedButton(onClick = care, modifier = Modifier.fillMaxWidth()) { Text("Care & plans") }
     Text("Cyclekeep · private, on this device\nFor personal reference, not diagnosis or contraception. Keep a backup file outside your phone. A watch companion is planned.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     if (!model.developerMode) DeveloperOptions(model)
-    OutlinedButton(onClick = info, modifier = Modifier.fillMaxWidth()) {
-        Icon(Icons.Default.Info, contentDescription = null)
-        Spacer(Modifier.width(8.dp))
-        Text("Info")
-    }
 }
 
 @Composable

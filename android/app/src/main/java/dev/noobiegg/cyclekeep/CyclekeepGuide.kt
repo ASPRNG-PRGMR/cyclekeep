@@ -77,7 +77,7 @@ internal enum class TourStep(val heading: String, val hint: String) {
     Search("Find a past entry", "Search notes or symptoms here. Tap a result to edit it."),
     Care("Open Care", "Manage your pill schedule, appointments and cycle preferences here."),
     Pattern("Set your pattern", "Open Your pattern to adjust your usual period and cycle lengths."),
-    Lengths("Adjust your usual lengths", "Use − and + to change the number of days. Replay this tour anytime from Settings → Info."),
+    Lengths("Adjust your usual lengths", "Use − and + to change the number of days. Replay this tour anytime from Info at the top right."),
 }
 
 internal class TourFocus(val step: TourStep) {

@@ -23,7 +23,7 @@ class GuideDeviceTest {
         val updates = compose.onNodeWithText("App updates")
         check(appearance.getUnclippedBoundsInRoot().top < updates.getUnclippedBoundsInRoot().top)
         compose.onNodeWithText("Your pattern").assertDoesNotExist()
-        compose.onNodeWithText("Info").performScrollTo().performClick()
+        compose.onNodeWithText("Info").assertIsDisplayed().performClick()
         compose.onNodeWithText("Version ${model.installedVersion()}").assertExists()
         compose.onNodeWithText("GitHub repository").assertHasClickAction()
         compose.onNodeWithText("Arnab on LinkedIn").assertHasClickAction()
