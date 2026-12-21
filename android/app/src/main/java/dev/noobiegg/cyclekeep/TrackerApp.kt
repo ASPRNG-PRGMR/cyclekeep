@@ -101,7 +101,7 @@ fun TrackerApp(model: TrackerViewModel) {
     } else {
         1f
     }
-    val zoom = model.displayZoom / 100f
+    val zoom = 0.9f * (model.displayZoom / 100f)
     val scale = baseScale * zoom
     val fontScale = if (tablet) 1f else density.fontScale
     val displayDensity = if (scale == 1f && fontScale == density.fontScale) density else
