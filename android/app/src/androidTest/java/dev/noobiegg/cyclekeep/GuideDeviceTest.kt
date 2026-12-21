@@ -27,7 +27,14 @@ class GuideDeviceTest {
         compose.onNodeWithText("Version ${model.installedVersion()}").assertExists()
         compose.onNodeWithText("GitHub repository").assertHasClickAction()
         compose.onNodeWithText("Arnab on LinkedIn").assertHasClickAction()
-        compose.onNodeWithText("How to use Cyclekeep").performScrollTo().performClick()
+        val guide = compose.onNodeWithText("How to use Cyclekeep").assertIsDisplayed()
+        val close = compose.onNodeWithText("Close").assertIsDisplayed()
+        val left = guide.fetchSemanticsNode().boundsInRoot
+        val right = close.fetchSemanticsNode().boundsInRoot
+        check(left.right < right.left && kotlin.math.abs(left.center.y - right.center.y) <= 1f)
+        close.performClick()
+        compose.onNodeWithText("Info").performClick()
+        guide.performClick()
         val original = model.entries
         compose.onNodeWithText("Auto").performClick()
         compose.onNodeWithText("Pause").assertIsDisplayed()

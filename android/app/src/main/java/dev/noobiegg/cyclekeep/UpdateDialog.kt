@@ -96,7 +96,7 @@ internal fun UpdateDialog(model: TrackerViewModel) {
                 UpdateStage.REVIEW -> Button(
                     onClick = model::proceedWithUpdate,
                     enabled = !model.busy,
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF245CA6), contentColor = Color.White),
+                    colors = proceedButtonColors(),
                 ) { Text("Proceed") }
                 UpdateStage.NEED_PERMISSION -> Button(onClick = {
                     try {
@@ -114,7 +114,7 @@ internal fun UpdateDialog(model: TrackerViewModel) {
             if (warning) Button(
                 onClick = model::dismissUpdate,
                 enabled = !model.busy,
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError),
+                colors = cancelButtonColors(),
             ) { Text("Cancel update") }
             if (stage == UpdateStage.RECOVERY) TextButton(onClick = model::dismissUpdate, enabled = !model.busy) { Text("Close") }
         },
@@ -177,3 +177,9 @@ private fun UpdateSteps(stage: UpdateStage) {
         LinearProgressIndicator(Modifier.fillMaxWidth())
     }
 }
+
+@Composable
+internal fun proceedButtonColors() = ButtonDefaults.buttonColors(containerColor = Color(0xFF245CA6), contentColor = Color.White)
+
+@Composable
+internal fun cancelButtonColors() = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError)

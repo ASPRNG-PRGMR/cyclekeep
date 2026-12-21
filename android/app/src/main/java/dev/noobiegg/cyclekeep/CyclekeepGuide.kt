@@ -60,10 +60,23 @@ internal fun AboutCyclekeep(version: String, close: () -> Unit, replay: () -> Un
                 fallback?.let { url ->
                     androidx.compose.foundation.text.selection.SelectionContainer { Text("Copy this link to open it in a browser\n$url") }
                 }
-                TextButton(onClick = replay) { Text("How to use Cyclekeep") }
             }
         },
-        confirmButton = { TextButton(onClick = close) { Text("Close") } },
+        confirmButton = {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Button(
+                    onClick = replay,
+                    modifier = Modifier.weight(1f, fill = false).padding(end = 8.dp),
+                    colors = proceedButtonColors(),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                ) { Text("How to use Cyclekeep", textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+                Button(onClick = close, colors = cancelButtonColors()) { Text("Close") }
+            }
+        },
     )
 }
 
