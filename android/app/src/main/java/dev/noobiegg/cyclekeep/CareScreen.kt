@@ -63,7 +63,7 @@ internal fun CareScreen(model: TrackerViewModel, initialDate: LocalDate) {
     var deleteVisit by remember { mutableStateOf<Appointment?>(null) }
     Text("Care & plans", style = MaterialTheme.typography.headlineMedium)
     Text("Your pace. Your notes. Saved privately on this device.")
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf("💊 Pills", "🩺 Visits", "🌷 Guides", "Your pattern").forEachIndexed { index, title ->
             FilterChip(selected = section == index, onClick = { selectedSection = index }, label = { Text(title) },
                 modifier = Modifier.heightIn(min = 48.dp).then(if (index == 3) Modifier.tourTarget(TourStep.Pattern) else Modifier))
