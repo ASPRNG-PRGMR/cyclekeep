@@ -41,6 +41,7 @@ class PillTimeDialogTest {
             fun bounds() = fixed.map { it.fetchSemanticsNode().boundsInRoot }
             compose.onNodeWithText("Midnight").assertIsDisplayed()
             val original = bounds()
+            compose.onNodeWithText("Keypad cursor").assertDoesNotExist()
             tap("Use keypad")
             compose.onNodeWithContentDescription("12 o'clock").assertDoesNotExist()
             assertEquals(original, bounds())

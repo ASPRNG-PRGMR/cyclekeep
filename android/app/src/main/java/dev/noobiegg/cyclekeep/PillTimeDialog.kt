@@ -148,7 +148,7 @@ internal fun PillTimeDialog(
                         }
                     }) { Text(if (use24Hour) "Use 12-hour format" else "Use 24-hour format") }
                 }
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         when {
                             validHour == null -> if (use24Hour) "Enter an hour from 00 to 23." else "Enter an hour from 1 to 12."
@@ -159,7 +159,7 @@ internal fun PillTimeDialog(
                         style = MaterialTheme.typography.bodyMedium,
                         color = if (selection == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Row(
+                    if (keypad) Row(
                         Modifier.heightIn(min = 48.dp).toggleable(showCursor, role = Role.Checkbox) {
                             showCursor = it
                             cursor = null
