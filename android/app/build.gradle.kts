@@ -5,7 +5,15 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+// SPDX-License-Identifier: MIT OR Apache-2.0
+val licenseAssets = layout.buildDirectory.dir("generated/licenseAssets")
+val copyProjectLicenses by tasks.registering(Sync::class) {
+    from(rootProject.file("../LICENSE-MIT"), rootProject.file("../LICENSE-APACHE"))
+    into(licenseAssets.map { it.dir("licenses") })
+}
+
 android {
+    sourceSets.getByName("main").assets.srcDir(licenseAssets)
     namespace = "dev.noobiegg.cyclekeep"
     compileSdk { version = release(36) { minorApiLevel = 1 } }
     buildToolsVersion = "36.0.0"
@@ -28,6 +36,7 @@ android {
     }
     buildFeatures { compose = true }
 }
+tasks.named("preBuild") { dependsOn(copyProjectLicenses) }
 kotlin { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2025.08.00"))

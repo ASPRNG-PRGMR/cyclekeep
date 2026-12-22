@@ -1,5 +1,7 @@
 # Android releases
 
+The build copies [LICENSE-MIT](../LICENSE-MIT) and [LICENSE-APACHE](../LICENSE-APACHE) into `assets/licenses/` in each APK. Verify both files match the repository copies before publishing.
+
 Public APKs use a dedicated release signing key and are not debuggable. Keep the same key for all updates to `dev.noobiegg.cyclekeep`.
 
 Release certificate SHA-256 (v0.2.0 onward): `fe803cbda07df65ffad4be4409892d7bf42105fb63e3ec378eb785aa401e51e2`.
