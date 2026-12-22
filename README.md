@@ -1,5 +1,7 @@
 # Cyclekeep
 
+[![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#license)
+
 A private period tracker that keeps your history on your own devices, with a recoverable copy on your laptop.
 
 **Status: native Android public preview, v0.3.1.** Cyclekeep keeps health history on the device in an Android app for phones and tablets in [`android/`](android/README.md). Galaxy Watch 4 support is still planned. Laptop recovery uses manually exported files.
@@ -46,3 +48,15 @@ Open **Care** for configurable pill schedules, appointment notes and offline gui
 Daily logs include an optional 0–10 pain score and duration. History can filter days with pain. Guidance explains when to seek medical help without inferring a diagnosis. Guides reference [NHS period pain](https://www.nhs.uk/symptoms/period-pain/), [CDC menstrual hygiene](https://www.cdc.gov/hygiene/about/menstrual-hygiene.html), [NHS periods](https://www.nhs.uk/conditions/periods/) and [FDA PCOS information](https://www.fda.gov/consumers/womens-health-topics/polycystic-ovary-syndrome-pcos).
 
 The local `suggestions.txt` file stays ignored by Git.
+
+## License
+
+You may use Cyclekeep’s own code and documentation under either the
+[MIT License](LICENSE-MIT) or the [Apache License, Version 2.0](LICENSE-APACHE).
+Third-party components, including the Gradle wrapper and Android libraries,
+retain their own licenses.
+
+`SPDX-License-Identifier: MIT OR Apache-2.0`
+
+Unless you explicitly state otherwise, contributions you intentionally submit
+for inclusion in Cyclekeep are available under both licenses, with no additional terms.
