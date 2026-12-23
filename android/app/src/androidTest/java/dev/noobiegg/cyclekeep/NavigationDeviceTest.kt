@@ -17,6 +17,26 @@ import java.time.format.DateTimeFormatter
 @RunWith(AndroidJUnit4::class)
 class NavigationDeviceTest : TrackerDeviceTest() {
 
+    @Test fun navigationPillGlidesAcrossTabs() {
+        fun pill() = compose.onNodeWithTag("navigation-pill").fetchSemanticsNode().boundsInRoot
+        val start = pill()
+        compose.mainClock.autoAdvance = false
+        try {
+            compose.onNodeWithText("Settings").performClick()
+            compose.mainClock.advanceTimeBy(112)
+            val moving = pill()
+            compose.mainClock.advanceTimeBy(320)
+            val end = pill()
+            check(moving.center.x > minOf(start.center.x, end.center.x))
+            check(moving.center.x < maxOf(start.center.x, end.center.x))
+            check(moving.width > start.width && moving.height < start.height)
+            check(end.width == start.width && end.height == start.height)
+            compose.onNode(hasText("Settings") and hasClickAction()).assertIsSelected()
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+    }
+
     private fun screenshot(name: String) {
         compose.waitForIdle()
         compose.runOnUiThread { compose.activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }

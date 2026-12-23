@@ -70,6 +70,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import java.time.LocalDate
@@ -722,17 +723,30 @@ private fun BubbleNavigation(selected: TrackerTab, reduceMotion: Boolean, barWid
             BoxWithConstraints(Modifier.widthIn(max = barWidth).fillMaxWidth().height((70 + 20 * LocalDensity.current.fontScale).dp)) {
                 val tabWidth = maxWidth / TrackerTab.entries.size
                 val width = minOf(66.dp, tabWidth)
-                val x by animateDpAsState(tabWidth * (selected.ordinal + 0.5f) - width / 2,
-                    animationSpec = if (reduceMotion) snap() else tween(260, easing = FastOutSlowInEasing), label = "navigation bubble")
-                val pillSquash = remember { Animatable(1f) }
-                LaunchedEffect(selected, reduceMotion) {
-                    if (reduceMotion) pillSquash.snapTo(1f) else {
-                        pillSquash.animateTo(0.84f, tween(100, easing = FastOutSlowInEasing))
-                        pillSquash.animateTo(1f, tween(160, easing = FastOutSlowInEasing))
+                val target = selected.ordinal.toFloat()
+                var position by remember { mutableFloatStateOf(target) }
+                var stretch by remember { mutableFloatStateOf(0f) }
+                LaunchedEffect(target, reduceMotion) {
+                    val start = position
+                    val initialStretch = stretch
+                    if (reduceMotion || start == target) {
+                        position = target
+                        stretch = 0f
+                    } else {
+                        // Keep the pill deformation in sync even across skipped tabs or a reversal.
+                        animate(0f, 1f, animationSpec = tween(250)) { t, _ ->
+                            position = start + (target - start) * t
+                            stretch = maxOf(initialStretch * (1f - t), 4f * t * (1f - t))
+                        }
                     }
                 }
-                Box(Modifier.offset { IntOffset(x.roundToPx(), 7.dp.roundToPx()) }
-                    .graphicsLayer { scaleX = pillSquash.value }
+                Box(Modifier.offset {
+                    val x = tabWidth * (position + 0.5f) - width / 2
+                    IntOffset(x.roundToPx(), 7.dp.roundToPx())
+                }.graphicsLayer {
+                    scaleX = 1f + 0.18f * stretch
+                    scaleY = 1f - 0.12f * stretch
+                }.testTag("navigation-pill")
                     .size(width, 38.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.primaryContainer))
                 Row(Modifier.fillMaxSize().selectableGroup()) {
                     TrackerTab.entries.forEach { tab ->
