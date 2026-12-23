@@ -1,6 +1,8 @@
 package dev.noobiegg.cyclekeep
 
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -22,6 +24,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
@@ -113,7 +120,7 @@ internal fun CareTimeDialog(
     Dialog(onDismissRequest = dismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         LaunchedEffect(keypad) { if (keypad) focus.requestFocus() }
         Surface(
-            modifier = Modifier.widthIn(max = 504.dp).fillMaxWidth().padding(12.dp)
+            modifier = Modifier.widthIn(max = 328.dp).fillMaxWidth().padding(12.dp)
                 .onPreviewKeyEvent { event ->
                     if (!keypad || event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                     val digit = event.utf16CodePoint.toChar()
@@ -133,13 +140,13 @@ internal fun CareTimeDialog(
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
             Column(
-                Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 18.dp),
+                Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 ClockRow {
-                    Text(title, style = MaterialTheme.typography.headlineSmall)
-                    TextButton(enabled = selection != null, onClick = {
+                    Text(title, style = MaterialTheme.typography.titleLarge)
+                    TextButton(contentPadding = PaddingValues(horizontal = 4.dp), enabled = selection != null, onClick = {
                         selection?.let {
                             pm = it.hour >= 12
                             use24Hour = !use24Hour
@@ -147,9 +154,9 @@ internal fun CareTimeDialog(
                             cursor = null
                             prefs.edit { putBoolean("pillClock24Hour", use24Hour) }
                         }
-                    }) { Text(if (use24Hour) "Use 12-hour format" else "Use 24-hour format") }
+                    }) { Text(if (use24Hour) "Use 12-hour format" else "Use 24-hour format", style = MaterialTheme.typography.labelMedium) }
                 }
-                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         when {
                             validHour == null -> if (use24Hour) "Enter an hour from 00 to 23." else "Enter an hour from 1 to 12."
@@ -190,7 +197,7 @@ internal fun CareTimeDialog(
                 }
                 ClockRow {
                     Text(selection?.let(::timeOfDay).orEmpty(), style = MaterialTheme.typography.titleLarge)
-                    PeriodSwitch(if (use24Hour) hourOfDay?.let { it >= 12 } else pm) { afternoon ->
+                    PeriodSwitch(if (use24Hour) hourOfDay?.let { it >= 12 } else pm, reduceMotion) { afternoon ->
                         pm = afternoon
                         if (use24Hour && hourOfDay != null) {
                             hour = twoDigits(hourOfDay % 12 + if (afternoon) 12 else 0)
@@ -216,12 +223,12 @@ internal fun CareTimeDialog(
                     }
                 }
                 ClockRow {
-                    TextButton(enabled = selection != null, onClick = {
+                    TextButton(contentPadding = PaddingValues(horizontal = 4.dp), enabled = selection != null, onClick = {
                         selectField(editingHour)
                         keypad = !keypad
                     }) { Text(if (keypad) "Use dial" else "Use keypad") }
-                    TextButton(onClick = dismiss) { Text("Cancel") }
-                    Button(modifier = Modifier.heightIn(min = 48.dp), enabled = selection != null, onClick = { selection?.let(select) }) { Text("Set time") }
+                    TextButton(contentPadding = PaddingValues(horizontal = 4.dp), onClick = dismiss) { Text("Cancel") }
+                    Button(contentPadding = PaddingValues(horizontal = 12.dp), modifier = Modifier.heightIn(min = 48.dp), enabled = selection != null, onClick = { selection?.let(select) }) { Text("Set time") }
                 }
             }
         }
@@ -264,7 +271,7 @@ private fun ClockField(
         color = if (selected) colors.surface else colors.surfaceContainerLow,
         border = BorderStroke(if (selected) 2.dp else 1.dp, outline),
     ) {
-        Column(Modifier.padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(label, style = MaterialTheme.typography.labelLarge, color = if (selected || invalid) outline else colors.onSurfaceVariant)
             ClockDigits(value, invalid, if (selected) caret else null, reduceMotion, if (keypad) onSelect else null)
         }
@@ -312,7 +319,7 @@ private fun ClockDigits(
         },
         onTextLayout = { layout = it },
         textAlign = TextAlign.Center,
-        style = MaterialTheme.typography.displayMedium,
+        style = MaterialTheme.typography.displaySmall,
         color = if (invalid) colors.error else colors.onSurface,
     )
 }
@@ -345,18 +352,35 @@ private fun TimeKeypad(enter: (String) -> Unit) {
 }
 
 @Composable
-private fun PeriodSwitch(pm: Boolean?, onChange: (Boolean) -> Unit) {
+private fun PeriodSwitch(pm: Boolean?, reduceMotion: Boolean, onChange: (Boolean) -> Unit) {
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val position by animateFloatAsState(
+        if (pm == true) 1f else 0f,
+        if (reduceMotion || pm == null) snap() else tween(250),
+        label = "AM/PM selection",
+    )
     val change by rememberUpdatedState(onChange)
     val colors = MaterialTheme.colorScheme
     Row(
         Modifier.selectableGroup().background(colors.surfaceContainerLow, CircleShape).padding(4.dp)
-            .pointerInput(pm != null) {
+            .drawBehind {
+                if (pm == null) return@drawBehind
+                val t = if (rtl) 1f - position else position
+                val squash = 4f * t * (1f - t)
+                val half = size.width / 2
+                val width = half * (1f + 0.18f * squash)
+                val height = size.height * (1f - 0.12f * squash)
+                drawRoundRect(colors.primary,
+                    Offset(half * t + (half - width) / 2, (size.height - height) / 2),
+                    Size(width, height), CornerRadius(height / 2))
+            }
+            .pointerInput(pm != null, rtl) {
                 if (pm == null) return@pointerInput
                 var distance = 0f
                 detectHorizontalDragGestures(
                     onDragStart = { distance = 0f },
                     onHorizontalDrag = { _, delta -> distance += delta },
-                    onDragEnd = { if (distance != 0f) change(distance > 0f) },
+                    onDragEnd = { if (distance != 0f) change((distance > 0f) != rtl) },
                 )
             },
     ) {
@@ -364,9 +388,9 @@ private fun PeriodSwitch(pm: Boolean?, onChange: (Boolean) -> Unit) {
             val afternoon = index == 1
             val selected = pm == afternoon
             Box(
-                Modifier.background(if (selected) colors.primary else colors.surfaceContainerLow, CircleShape)
+                Modifier
                     .selectable(selected, enabled = pm != null, role = Role.RadioButton) { onChange(afternoon) }
-                    .sizeIn(minWidth = 84.dp, minHeight = 52.dp).padding(horizontal = 8.dp),
+                    .sizeIn(minWidth = 68.dp, minHeight = 48.dp).padding(horizontal = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(label, style = MaterialTheme.typography.titleMedium, color = if (selected) colors.onPrimary else colors.onSurface)

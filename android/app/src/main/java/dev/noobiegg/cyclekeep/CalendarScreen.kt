@@ -20,6 +20,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -117,7 +118,12 @@ internal fun CalendarScreen(
                 key = { it }) { index ->
                 val pageMonth = firstMonth.plusMonths(index.toLong())
                 val offset = pageMonth.atDay(1).dayOfWeek.value - 1
-                Column(Modifier.fillMaxSize()) {
+                Column(Modifier.fillMaxSize().graphicsLayer {
+                    if (!reduceMotion) {
+                        val distance = kotlin.math.abs(pager.currentPage - index + pager.currentPageOffsetFraction)
+                        scaleX = 1f - 0.06f * distance.coerceIn(0f, 1f)
+                    }
+                }) {
                     repeat(pageMonth.weekRows()) { row ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                             repeat(7) { column ->
