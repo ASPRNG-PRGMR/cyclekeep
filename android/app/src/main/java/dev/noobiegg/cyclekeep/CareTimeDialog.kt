@@ -45,7 +45,7 @@ import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-private val inputSize = 304.dp
+private val inputSize = 272.dp
 
 private fun displayHour(hour: Int, use24Hour: Boolean): String =
     if (use24Hour) twoDigits(hour) else ((hour + 11) % 12 + 1).toString()

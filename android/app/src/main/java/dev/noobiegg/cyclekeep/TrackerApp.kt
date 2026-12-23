@@ -14,6 +14,8 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.*
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -40,6 +42,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
@@ -356,9 +359,11 @@ private fun ScreenTransition(
                     else -> -1
                 }
                 val enter = fadeIn(tween(200, delayMillis = 45, easing = LinearOutSlowInEasing)) +
-                    slideInHorizontally(tween(260, easing = LinearOutSlowInEasing)) { direction * enterOffset }
+                    slideInHorizontally(tween(260, easing = LinearOutSlowInEasing)) { direction * enterOffset } +
+                    scaleIn(initialScale = 0.96f, animationSpec = tween(260, easing = LinearOutSlowInEasing))
                 val exit = fadeOut(tween(110, easing = LinearEasing)) +
-                    slideOutHorizontally(tween(110, easing = FastOutSlowInEasing)) { -direction * exitOffset }
+                    slideOutHorizontally(tween(110, easing = FastOutSlowInEasing)) { -direction * exitOffset } +
+                    scaleOut(targetScale = 0.97f, animationSpec = tween(110, easing = FastOutSlowInEasing))
                 (enter togetherWith exit).using(null)
             }
         },
@@ -719,7 +724,16 @@ private fun BubbleNavigation(selected: TrackerTab, reduceMotion: Boolean, barWid
                 val width = minOf(66.dp, tabWidth)
                 val x by animateDpAsState(tabWidth * (selected.ordinal + 0.5f) - width / 2,
                     animationSpec = if (reduceMotion) snap() else tween(260, easing = FastOutSlowInEasing), label = "navigation bubble")
-                Box(Modifier.offset { IntOffset(x.roundToPx(), 7.dp.roundToPx()) }.size(width, 38.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.primaryContainer))
+                val pillSquash = remember { Animatable(1f) }
+                LaunchedEffect(selected, reduceMotion) {
+                    if (reduceMotion) pillSquash.snapTo(1f) else {
+                        pillSquash.animateTo(0.84f, tween(100, easing = FastOutSlowInEasing))
+                        pillSquash.animateTo(1f, tween(160, easing = FastOutSlowInEasing))
+                    }
+                }
+                Box(Modifier.offset { IntOffset(x.roundToPx(), 7.dp.roundToPx()) }
+                    .graphicsLayer { scaleX = pillSquash.value }
+                    .size(width, 38.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.primaryContainer))
                 Row(Modifier.fillMaxSize().selectableGroup()) {
                     TrackerTab.entries.forEach { tab ->
                         val interaction = remember { MutableInteractionSource() }

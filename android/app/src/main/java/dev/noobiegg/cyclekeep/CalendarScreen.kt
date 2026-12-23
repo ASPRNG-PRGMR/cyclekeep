@@ -55,7 +55,7 @@ internal fun CalendarScreen(
     val entries = model.entries
     val today = model.today
     val reduceMotion = model.reduceMotion
-    val cellHeight = (52 * LocalDensity.current.fontScale.coerceAtLeast(1f)).dp
+    val cellHeight = (46 * LocalDensity.current.fontScale.coerceAtLeast(1f)).dp
     val byDate = remember(entries) { entries.associateBy { it.date } }
     val entry = byDate[selected]
     val timeline = remember(entries) { PhaseTimeline(entries) }

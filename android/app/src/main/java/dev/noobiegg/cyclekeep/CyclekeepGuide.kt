@@ -29,6 +29,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
 
 @Composable
 internal fun AboutCyclekeep(version: String, close: () -> Unit, replay: () -> Unit) {
@@ -43,6 +45,8 @@ internal fun AboutCyclekeep(version: String, close: () -> Unit, replay: () -> Un
     }
     AlertDialog(
         onDismissRequest = close,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth(0.94f),
         title = { Text("About Cyclekeep") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -70,10 +74,10 @@ internal fun AboutCyclekeep(version: String, close: () -> Unit, replay: () -> Un
             ) {
                 Button(
                     onClick = replay,
-                    modifier = Modifier.weight(1f, fill = false).padding(end = 8.dp),
+                    modifier = Modifier.weight(1f).padding(end = 8.dp),
                     colors = proceedButtonColors(),
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                ) { Text("How to use Cyclekeep", textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+                ) { Text("How to use Cyclekeep", maxLines = 1, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
                 Button(onClick = close, colors = cancelButtonColors()) { Text("Close") }
             }
         },

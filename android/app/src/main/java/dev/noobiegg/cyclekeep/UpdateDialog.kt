@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.FileProvider
 import androidx.lifecycle.Lifecycle
@@ -55,6 +56,7 @@ internal fun UpdateDialog(model: TrackerViewModel) {
 
     val stage = model.updateStage ?: return
     val warning = stage == UpdateStage.REVIEW
+    var backupExpanded by remember(stage) { mutableStateOf(false) }
     val canClose = warning || stage == UpdateStage.COMPLETE || stage == UpdateStage.FAILED || stage == UpdateStage.RECOVERY
     val title = when (stage) {
         UpdateStage.REVIEW -> "Update Cyclekeep"
@@ -77,7 +79,7 @@ internal fun UpdateDialog(model: TrackerViewModel) {
                     model.availableUpdate?.let { Text("Cyclekeep v${it.version} is ready to download.") }
                     Text("We recommend saving a portable backup in case an update fails or you need to reinstall.")
                     Text("After you tap Proceed, Cyclekeep won’t offer a cancel button. Android will still ask you to approve installation.")
-                    PortableUpdateBackup(model)
+                    PortableUpdateBackup(model, backupExpanded)
                 } else {
                     if (stage != UpdateStage.FAILED) UpdateSteps(stage)
                     val detail = model.updateDetail ?: when (stage) {
@@ -93,11 +95,24 @@ internal fun UpdateDialog(model: TrackerViewModel) {
         },
         confirmButton = {
             when (stage) {
-                UpdateStage.REVIEW -> Button(
-                    onClick = model::proceedWithUpdate,
-                    enabled = !model.busy,
-                    colors = proceedButtonColors(),
-                ) { Text("Proceed") }
+                UpdateStage.REVIEW -> Row(
+                    Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                ) {
+                    Button(onClick = model::dismissUpdate, enabled = !model.busy,
+                        modifier = Modifier.weight(0.9f), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 2.dp),
+                        colors = cancelButtonColors()) {
+                        Text("Cancel", maxLines = 1, fontSize = 12.sp)
+                    }
+                    Button(onClick = { backupExpanded = true }, enabled = !model.busy && !model.portableUpdateBackupSaved,
+                        modifier = Modifier.weight(1.5f), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 2.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32), contentColor = Color.White)) {
+                        Text(if (model.portableUpdateBackupSaved) "Backup saved" else "Save portable backup", maxLines = 1, fontSize = 10.sp)
+                    }
+                    Button(onClick = model::proceedWithUpdate, enabled = !model.busy,
+                        modifier = Modifier.weight(0.9f), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 2.dp),
+                        colors = proceedButtonColors()) { Text("Proceed", maxLines = 1, fontSize = 12.sp) }
+                }
                 UpdateStage.NEED_PERMISSION -> Button(onClick = {
                     try {
                         permission.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.fromParts("package", context.packageName, null)))
@@ -111,23 +126,17 @@ internal fun UpdateDialog(model: TrackerViewModel) {
             }
         },
         dismissButton = {
-            if (warning) Button(
-                onClick = model::dismissUpdate,
-                enabled = !model.busy,
-                colors = cancelButtonColors(),
-            ) { Text("Cancel update") }
             if (stage == UpdateStage.RECOVERY) TextButton(onClick = model::dismissUpdate, enabled = !model.busy) { Text("Close") }
         },
     )
 }
 
 @Composable
-private fun PortableUpdateBackup(model: TrackerViewModel) {
-    var expanded by remember { mutableStateOf(false) }
+private fun PortableUpdateBackup(model: TrackerViewModel, expanded: Boolean) {
     var password by remember { mutableStateOf("") }
     var repeated by remember { mutableStateOf("") }
     if (model.portableUpdateBackupSaved) {
-        Text("Portable backup saved and verified.", color = MaterialTheme.colorScheme.primary)
+        Text("Portable backup saved and verified.", color = Color(0xFF2E7D32))
     } else if (expanded) {
         Text("Leave the passphrase blank for a backup anyone with the file can open.")
         OutlinedTextField(
@@ -140,16 +149,15 @@ private fun PortableUpdateBackup(model: TrackerViewModel) {
             singleLine = true, visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
         )
-        TextButton(
+        Button(
             onClick = {
                 model.prepareExport("update-backup", password.toCharArray())
                 password = ""
                 repeated = ""
             },
             enabled = !model.busy && (password.isEmpty() || password == repeated),
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32), contentColor = Color.White),
         ) { Text("Choose backup location") }
-    } else {
-        TextButton(onClick = { expanded = true }, enabled = !model.busy) { Text("Save a portable backup") }
     }
     model.updateDetail?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 }
