@@ -5,9 +5,8 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.*
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -21,7 +20,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.FileProvider
 import androidx.lifecycle.Lifecycle
@@ -68,7 +66,8 @@ internal fun UpdateDialog(model: TrackerViewModel) {
 
     AlertDialog(
         onDismissRequest = model::dismissUpdate,
-        properties = DialogProperties(dismissOnBackPress = canClose, dismissOnClickOutside = false),
+        properties = DialogProperties(dismissOnBackPress = canClose, dismissOnClickOutside = false, usePlatformDefaultWidth = !warning),
+        modifier = if (warning) Modifier.widthIn(max = 560.dp).fillMaxWidth(0.95f) else Modifier,
         icon = if (warning) {
             { Icon(Icons.Default.Warning, contentDescription = "Warning", tint = Color(0xFFBC7900)) }
         } else null,
@@ -95,23 +94,23 @@ internal fun UpdateDialog(model: TrackerViewModel) {
         },
         confirmButton = {
             when (stage) {
-                UpdateStage.REVIEW -> Row(
-                    Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                UpdateStage.REVIEW -> FlowRow(
+                    Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     Button(onClick = model::dismissUpdate, enabled = !model.busy,
-                        modifier = Modifier.weight(0.9f), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 2.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                         colors = cancelButtonColors()) {
-                        Text("Cancel", maxLines = 1, fontSize = 12.sp)
+                        Text("Cancel")
                     }
-                    Button(onClick = { backupExpanded = true }, enabled = !model.busy && !model.portableUpdateBackupSaved,
-                        modifier = Modifier.weight(1.5f), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 2.dp),
+                    Button(onClick = { backupExpanded = !backupExpanded }, enabled = !model.busy && !model.portableUpdateBackupSaved,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32), contentColor = Color.White)) {
-                        Text(if (model.portableUpdateBackupSaved) "Backup saved" else "Save portable backup", maxLines = 1, fontSize = 10.sp)
+                        Text(if (model.portableUpdateBackupSaved) "Backup saved" else if (backupExpanded) "Hide backup options" else "Save a portable backup")
                     }
                     Button(onClick = model::proceedWithUpdate, enabled = !model.busy,
-                        modifier = Modifier.weight(0.9f), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 2.dp),
-                        colors = proceedButtonColors()) { Text("Proceed", maxLines = 1, fontSize = 12.sp) }
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        colors = proceedButtonColors()) { Text("Proceed") }
                 }
                 UpdateStage.NEED_PERMISSION -> Button(onClick = {
                     try {
