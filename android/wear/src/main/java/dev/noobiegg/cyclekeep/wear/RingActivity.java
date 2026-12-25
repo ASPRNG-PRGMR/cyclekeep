@@ -17,6 +17,7 @@ public class RingActivity extends Activity {
     private static final int PINK = 0xffff90aa;
     private static final int MINT = 0xffabe1b1;
     private int day = TODAY;
+    private final boolean[] flow = new boolean[DAYS + 1];
     private FrameLayout screen;
     private Ring ring;
     private TextView date, number, caption, action;
@@ -24,17 +25,21 @@ public class RingActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().setDecorFitsSystemWindows(false);
-        getWindow().getInsetsController().hide(WindowInsets.Type.systemBars());
         screen = new FrameLayout(this);
         screen.setBackgroundColor(Color.BLACK);
         setContentView(screen);
+        getWindow().getInsetsController().hide(WindowInsets.Type.systemBars());
         ring = new Ring();
         screen.addView(ring);
         date = label(14, -51, 32);
         number = label(35, -16, 46);
         caption = label(13, 11, 24);
         action = label(14, 44, 48);
-        action.setOnClickListener(v -> select(TODAY));
+        java.util.Arrays.fill(flow, 1, 6, true);
+        action.setOnClickListener(v -> {
+            if (day == TODAY) flow[day] = !flow[day];
+            select(TODAY);
+        });
         select(TODAY);
     }
 
@@ -54,18 +59,18 @@ public class RingActivity extends Activity {
 
     private void select(int value) {
         day = Math.max(1, Math.min(DAYS, value));
-        int accent = day <= 5 ? PINK : MINT;
+        int accent = flow[day] ? PINK : MINT;
         LocalDate selected = LocalDate.now().plusDays(day - TODAY);
         date.setText(selected.format(DateTimeFormatter.ofPattern("EEE, MMM d", Locale.ENGLISH)));
         date.setTextColor(accent);
         number.setText("Day " + day);
-        caption.setText("DEMO  ·  28 DAYS");
+        caption.setText(flow[day] ? "DEMO  ·  FLOW" : "DEMO  ·  28 DAYS");
         caption.setTextColor(0xffb8bdbb);
-        action.setText(day == TODAY ? "Turn bezel" : "Today");
+        action.setText(day == TODAY ? (flow[day] ? "Undo flow" : "Log flow") : "Today");
         action.setTextColor(accent);
         GradientDrawable pill = new GradientDrawable();
         pill.setCornerRadius(100);
-        pill.setColor(day <= 5 ? 0xff411e2b : 0xff173527);
+        pill.setColor(flow[day] ? 0xff411e2b : 0xff173527);
         float dp = getResources().getDisplayMetrics().density;
         action.setBackground(new android.graphics.drawable.InsetDrawable(pill, (int)(13*dp), (int)(7*dp), (int)(13*dp), (int)(7*dp)));
         ring.invalidate();
@@ -84,12 +89,25 @@ public class RingActivity extends Activity {
         final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         Ring() { super(RingActivity.this); }
 
+        @Override public boolean onTouchEvent(MotionEvent event) {
+            float x = event.getX() - getWidth()/2f;
+            float y = event.getY() - getHeight()/2f;
+            if (event.getActionMasked() == MotionEvent.ACTION_DOWN
+                    && Math.hypot(x, y) < getWidth() * .36) return false;
+            if (event.getActionMasked() == MotionEvent.ACTION_DOWN
+                    || event.getActionMasked() == MotionEvent.ACTION_MOVE) {
+                double turns = Math.atan2(x, -y) / (2 * Math.PI);
+                select(1 + Math.floorMod((int)Math.round(turns * DAYS), DAYS));
+            }
+            return true;
+        }
+
         @Override protected void onDraw(Canvas canvas) {
             float r = Math.min(getWidth(), getHeight()) / 2f;
             canvas.translate(getWidth()/2f, getHeight()/2f);
             canvas.scale(r/100, r/100);
             for (int i = 1; i <= DAYS; i++) {
-                paint.setColor(i <= 5 ? PINK : MINT);
+                paint.setColor(flow[i] ? PINK : MINT);
                 paint.setAlpha(i <= day ? 255 : 90);
                 paint.setStrokeWidth(5);
                 paint.setStrokeCap(Paint.Cap.ROUND);
