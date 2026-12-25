@@ -23,6 +23,8 @@ public class RingActivity extends Activity {
     private WatchPager pager;
     private FrameLayout calendar, check, care, history, stats;
     private CycleDial ring;
+    private TextView careLabel;
+    private GradientDrawable careButton;
     private boolean more, phases;
     private int option, plan, cycle = CURRENT - 1;
     private float scale;
@@ -54,7 +56,14 @@ public class RingActivity extends Activity {
         };
         check.setAccessibilityPaneTitle("Check-in");
         pager.addView(check);
-        care = page("Care");
+        FrameLayout carePage = page("Care");
+        care = new FrameLayout(this);
+        carePage.addView(care);
+        // Keep the button and its touch target fixed while the plan changes.
+        FrameLayout control = new FrameLayout(this);
+        place(carePage, control, 225, 358, 232, 86);
+        careLabel = text(control, "", 116, 43, 32, ON, bold, 232, 86);
+        careButton = button(control, PINK, 44, false, this::performCareAction);
         history = page("History");
         ring = new CycleDial(this, model, this::select);
         calendar.addView(ring);
@@ -121,10 +130,9 @@ public class RingActivity extends Activity {
         return bg;
     }
 
-    private void action(FrameLayout panel, String value, int y, int width, boolean done, Runnable tap) {
-        TextView view = text(panel, value, 225, y, 32, done ? SAGE : ON,
-                bold, width, 86);
-        button(view, done ? GREEN : PINK, 44, false, tap);
+    private void action(FrameLayout panel, String value, int y, int width, Runnable tap) {
+        TextView view = text(panel, value, 225, y, 32, ON, bold, width, 86);
+        button(view, PINK, 44, false, tap);
     }
 
     private ImageView icon(FrameLayout panel, int id, float x, float y, float size, int tint) {
@@ -250,7 +258,7 @@ public class RingActivity extends Activity {
         if (model.day > TODAY) {
             label(check, model.date(model.day), 143, 31, PINK);
             text(check, "Future date", 225, 199, 54, INK, serif, 380, 72);
-            action(check, "Go to today", 289, 250, false, this::home);
+            action(check, "Go to today", 289, 250, this::home);
             return;
         }
         label(check, model.date(model.day), 60, 28, PINK);
@@ -327,16 +335,29 @@ public class RingActivity extends Activity {
                 if (i == 5) bg.setStroke(px(1), PINK);
                 dose.setBackground(bg);
             }
-            action(care, done ? "Undo taken" : "Mark taken", 358, 232, done, () -> pager.commitAfterTap(() -> {
+        }
+        String value = plan != 0 ? "View date" : done ? "Undo taken" : "Mark taken";
+        if (value.contentEquals(careLabel.getText())) return;
+        boolean animate = careLabel.length() > 0 && android.animation.ValueAnimator.areAnimatorsEnabled();
+        careLabel.animate().cancel();
+        careButton.setColor(done ? GREEN : PINK);
+        careLabel.setTextColor(done ? SAGE : ON);
+        careLabel.setText(value);
+        careLabel.setTranslationY(animate ? px(5) : 0);
+        careLabel.setAlpha(animate ? .35f : 1f);
+        if (animate) careLabel.animate().alpha(1).translationY(0).setDuration(160).start();
+    }
+
+    private void performCareAction() {
+        if (plan == 0) {
+            pager.commitAfterTap(() -> {
                 model.taken = !model.taken;
                 care(0);
                 stats(0);
-            }));
-        } else {
-            action(care, "View date", 338, 215, false, () -> {
-                select(plan == 1 ? 27 : 35);
-                pager.goTo(0);
             });
+        } else {
+            select(plan == 1 ? 27 : 35);
+            pager.goTo(0);
         }
     }
 
@@ -361,7 +382,7 @@ public class RingActivity extends Activity {
         }
         int start = model.startOf(cycle);
         label(history, model.date(start) + " – " + model.date(start + LENGTHS[cycle] - 1), 277, 32, INK);
-        action(history, "View", 349, 136, false, () -> {
+        action(history, "View", 349, 136, () -> {
             select(start);
             pager.goTo(0);
         });
