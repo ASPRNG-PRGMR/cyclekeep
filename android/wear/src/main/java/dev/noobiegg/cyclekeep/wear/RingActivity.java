@@ -163,10 +163,10 @@ public class RingActivity extends Activity {
 
     private void createStats() {
         heading = text(stats, "", 162, 43, 29, PINK, bold, 310, 38);
-        prefix = text(stats, "", 85, 139, 31, INK, regular, 76, 42);
+        prefix = text(stats, "", 69.5f, 139, 31, INK, regular, 76, 42);
         dayNumber = text(stats, "", 154, 114, 103, INK, serif, 126, 132);
         dayNumber.setLetterSpacing(-.04f);
-        suffix = text(stats, "", 245, 139, 31, MUTED, regular, 90, 42);
+        suffix = text(stats, "", 245.5f, 139, 31, MUTED, regular, 90, 42);
         phaseTag = text(stats, "", 162, 189, 31, INK, bold, 310, 44);
         phaseTag.setCompoundDrawablePadding(px(7));
         next = text(stats, "", 162, 232, 29, INK, bold, 316, 38);
