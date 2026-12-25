@@ -21,3 +21,16 @@ Before publishing, update `versionCode` and `versionName`, review release notes,
 ## Development-build migration
 
 Existing developer-installed APKs have a different signing identity. Android cannot install a release APK over them. Do not uninstall or clear storage automatically: doing so removes local history and its device key. Users should first export a backup from the development build, keep it outside the phone, and verify that it restores on a separate test device. They can then replace the development installation and restore into the release build. Sandbox records have their own export and do not include personal history. Future release-to-release upgrades can install in place using the same signing key and a higher version code.
+
+## Wear OS demo
+
+Run `./android/release.sh --watch` from the repository root with the same
+SDK, JDK and signing environment. The script builds only `:wear` and writes
+the signed APK and SHA256SUMS to `artifacts/releases/watch-vVERSION/`.
+The demo uses `dev.noobiegg.cyclekeep.wear` and versions such as `0.1.0-demo`.
+Increment its version code and name in `wear/build.gradle.kts` for each upload.
+
+Use a separate `watch-vVERSION` tag and publish as a GitHub **prerelease**
+with `--latest=false`. Keep the latest stable release reserved for the
+phone and tablet updater. Check the download links in both READMEs and
+verify the published assets against the local SHA256SUMS.

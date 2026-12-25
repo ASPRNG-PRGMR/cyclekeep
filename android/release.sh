@@ -12,13 +12,19 @@ build_tools="$ANDROID_HOME/build-tools/36.0.0"
     exit 1
 }
 
-./gradlew :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease --console=plain
-version=$(python3 -c 'import json; print(json.load(open("app/build/outputs/apk/release/output-metadata.json"))["elements"][0]["versionName"])')
-[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Unexpected release version: $version" >&2; exit 1; }
-artifact_dir="../artifacts/releases/v$version"
+case "${1:-}" in
+    "") module=app; prefix=""; suffix="" ;;
+    --watch) module=wear; prefix="watch-"; suffix="-demo" ;;
+    *) echo "Usage: $0 [--watch]" >&2; exit 2 ;;
+esac
+./gradlew ":${module}:testReleaseUnitTest" ":${module}:lintRelease" ":${module}:assembleRelease" --console=plain
+output="$module/build/outputs/apk/release"
+version=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["elements"][0]["versionName"])' "$output/output-metadata.json")
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+"${suffix}"$ ]] || { echo "Unexpected release version: $version" >&2; exit 1; }
+artifact_dir="../artifacts/releases/${prefix}v$version"
 mkdir -p "$artifact_dir"
-unsigned=app/build/outputs/apk/release/app-release-unsigned.apk
-apk="cyclekeep-$version.apk"
+unsigned="$output/$module-release-unsigned.apk"
+apk="cyclekeep-${prefix}$version.apk"
 "$build_tools/zipalign" -c -P 16 4 "$unsigned"
 "$build_tools/apksigner" sign --ks "$signing_dir/release.p12" --ks-type PKCS12 \
     --ks-key-alias cyclekeep-release --ks-pass "file:$signing_dir/password" \
