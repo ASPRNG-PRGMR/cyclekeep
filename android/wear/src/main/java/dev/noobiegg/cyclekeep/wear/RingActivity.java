@@ -307,6 +307,11 @@ public class RingActivity extends Activity {
         int[] icons = {done ? R.drawable.ic_check : R.drawable.ic_pill, R.drawable.ic_visit, R.drawable.ic_drop};
         String[] names = {"Sample pill", "Check-up", "Next period"};
         String[] notes = {done ? "Taken · Today" : "Today · 09:00", "27 Dec · 10:30", "Around 4 Jan"};
+        for (int i = 0; i < names.length; i++) {
+            View dot = new View(this);
+            dot.setBackground(shape(plan == i ? PINK : 0xff443a43, 9));
+            place(care, dot, 193 + 32 * i, 28, 18, 18);
+        }
         int delta = plan == 0 ? 0 : 20;
         icon(care, icons[plan], 225, 83 + delta, 68, done ? SAGE : 0xffc6bdf2);
         enter(text(care, names[plan], 225, 155 + delta, 54, INK, serif, 425, 72), dir, 21);
@@ -328,11 +333,6 @@ public class RingActivity extends Activity {
                 stats(0);
             }));
         } else {
-            for (int i = 0; i < 3; i++) {
-                View dot = new View(this);
-                dot.setBackground(shape(plan == i ? PINK : 0xff443a43, 9));
-                place(care, dot, 193 + 32 * i, 272, 18, 18);
-            }
             action(care, "View date", 338, 215, false, () -> {
                 select(plan == 1 ? 27 : 35);
                 pager.goTo(0);
