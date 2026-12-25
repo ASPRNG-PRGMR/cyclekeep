@@ -2,19 +2,22 @@
 package dev.noobiegg.cyclekeep.wear;
 
 final class DialMath {
-    static final int DAYS = 28;
+    static final float LIMIT = 142f;
 
-    // Positions use zero-based tick units. Allow fractional and unwrapped values
-    // while crossing midnight so the marker never takes a full lap to move one tick.
+    static float angle(int index, int length) {
+        return -LIMIT + index * 2 * LIMIT / (length - 1);
+    }
+
+    static float touch(float x, float y) {
+        float angle = (float)Math.toDegrees(Math.atan2(x, -y));
+        return Math.max(-LIMIT, Math.min(LIMIT, angle));
+    }
+
+    static int index(float angle, int length) {
+        return Math.round((angle + LIMIT) * (length - 1) / (2 * LIMIT));
+    }
+
     static float nearest(float from, float target) {
-        return target + DAYS * Math.round((from - target) / DAYS);
-    }
-
-    static float position(float x, float y) {
-        return (float) (Math.atan2(x, -y) * DAYS / (2 * Math.PI));
-    }
-
-    static int day(float position) {
-        return 1 + Math.floorMod(Math.round(position), DAYS);
+        return target + 360 * Math.round((from - target) / 360f);
     }
 }

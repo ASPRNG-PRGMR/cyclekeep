@@ -3,17 +3,16 @@ package dev.noobiegg.cyclekeep.wear;
 
 import android.animation.ValueAnimator;
 import android.content.Context;
-import android.graphics.Canvas;
-import android.graphics.Paint;
 import android.os.Bundle;
 import android.view.*;
 import android.view.accessibility.AccessibilityNodeInfo;
-import android.view.animation.DecelerateInterpolator;
+import android.view.animation.PathInterpolator;
 import android.widget.FrameLayout;
 
 /** Full-screen horizontal pages. The outside of the first page belongs to the dial. */
 final class WatchPager extends FrameLayout {
-    private final Paint dots = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final GestureDetector taps;
+    private boolean returning;
     private final ValueAnimator settle = new ValueAnimator();
     private final int slop;
     private final float density;
@@ -21,34 +20,60 @@ final class WatchPager extends FrameLayout {
     private float position, downX, downY, origin;
     private boolean dragging, reserved;
     private VelocityTracker velocity;
-    boolean animate = true;
-    boolean haptics = true;
+    private Runnable pending;
 
-    WatchPager(Context context) {
+    WatchPager(Context context, Runnable home) {
         super(context);
+        taps = new GestureDetector(context, new GestureDetector.SimpleOnGestureListener() {
+            @Override public boolean onDown(MotionEvent e) { return true; }
+            @Override public boolean onDoubleTap(MotionEvent e) {
+                returning = true;
+                if (pending != null) removeCallbacks(pending);
+                pending = null;
+                home.run();
+                return true;
+            }
+        });
         density = getResources().getDisplayMetrics().density;
         slop = ViewConfiguration.get(context).getScaledTouchSlop();
-        settle.setInterpolator(new DecelerateInterpolator(1.6f));
+        settle.setInterpolator(new PathInterpolator(.22f, .7f, .25f, 1f));
         settle.addUpdateListener(a -> show((float)a.getAnimatedValue()));
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
     }
 
     int current() { return page; }
 
-    void feedback() {
-        if (haptics) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+    // A double tap on a save button must never commit the first tap.
+    void commitAfterTap(Runnable action) {
+        pending = () -> {
+            pending = null;
+            action.run();
+        };
+        postDelayed(pending, ViewConfiguration.getDoubleTapTimeout());
+    }
+
+    @Override public boolean dispatchTouchEvent(MotionEvent event) {
+        if (event.getActionMasked() == MotionEvent.ACTION_DOWN) returning = false;
+        taps.onTouchEvent(event);
+        if (returning) return true;
+        if (pending != null && event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            removeCallbacks(pending);
+            pending.run();
+        }
+        return super.dispatchTouchEvent(event);
     }
 
     void goTo(int target) {
         settle.cancel();
-        if (target != page) feedback();
-        page = target;
-        if (!animate || position == page || !ValueAnimator.areAnimatorsEnabled()) {
-            show(page);
+        int count = getChildCount();
+        page = Math.floorMod(target, count);
+        float end = page + count * Math.round((position - page) / count);
+        if (position == end || !ValueAnimator.areAnimatorsEnabled()) {
+            show(end);
             return;
         }
-        settle.setFloatValues(position, page);
-        settle.setDuration(240);
+        settle.setFloatValues(position, end);
+        settle.setDuration(275);
         settle.start();
     }
 
@@ -58,32 +83,17 @@ final class WatchPager extends FrameLayout {
     }
 
     private void show(float value) {
-        position = Math.max(0, Math.min(getChildCount() - 1, value));
+        position = value;
         for (int i = 0; i < getChildCount(); i++) {
             View child = getChildAt(i);
             float offset = i - position;
+            offset -= getChildCount() * Math.round(offset / getChildCount());
             child.setVisibility(Math.abs(offset) < 1 ? VISIBLE : INVISIBLE);
             child.setTranslationX(offset * getWidth());
-            child.setAlpha(1 - .55f * Math.min(1, Math.abs(offset)));
             child.setImportantForAccessibility(i == page ? IMPORTANT_FOR_ACCESSIBILITY_AUTO
                     : IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         }
         invalidate();
-    }
-
-    @Override protected void dispatchDraw(Canvas canvas) {
-        super.dispatchDraw(canvas);
-        float middle = (getChildCount() - 1) / 2f;
-        float y = getHeight() * .84f;
-        for (int i = 0; i < getChildCount(); i++) {
-            dots.setColor(0xff59615d);
-            canvas.drawCircle(getWidth()/2f + (i - middle) * 11 * density, y, 2 * density, dots);
-        }
-        dots.setColor(RingActivity.MINT);
-        float x = getWidth()/2f + (position - middle) * 11 * density;
-        float radius = 2.5f * density;
-        float half = (3.4f + 3 * Math.abs((float)Math.sin(Math.PI * position))) * density;
-        canvas.drawRoundRect(x - half, y - radius, x + half, y + radius, radius, radius, dots);
     }
 
     @Override public boolean onInterceptTouchEvent(MotionEvent event) {
@@ -92,8 +102,8 @@ final class WatchPager extends FrameLayout {
                 downX = event.getX();
                 downY = event.getY();
                 origin = position;
-                reserved = page == 0 && Math.hypot(downX - getWidth()/2f,
-                        downY - getHeight()/2f) >= getWidth() * .36;
+                reserved = page == 0 && Math.abs(downY - getHeight()/2f) > getHeight() * .20f
+                        && Math.hypot(downX - getWidth()/2f, downY - getHeight()/2f) >= getWidth() * .36;
                 dragging = false;
                 break;
             case MotionEvent.ACTION_MOVE:
@@ -135,7 +145,7 @@ final class WatchPager extends FrameLayout {
                 dragging = false;
                 velocity.recycle();
                 velocity = null;
-                goTo(Math.max(0, Math.min(getChildCount() - 1, page + shift)));
+                goTo(page + shift);
                 break;
         }
         return true;
@@ -144,14 +154,14 @@ final class WatchPager extends FrameLayout {
     @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
         super.onInitializeAccessibilityNodeInfo(info);
         info.setScrollable(true);
-        if (page > 0) info.addAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD);
-        if (page < getChildCount() - 1) info.addAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD);
+        info.addAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD);
+        info.addAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD);
     }
 
     @Override public boolean performAccessibilityAction(int action, Bundle args) {
-        if (action == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD && page < getChildCount() - 1)
+        if (action == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
             goTo(page + 1);
-        else if (action == AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD && page > 0)
+        else if (action == AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
             goTo(page - 1);
         else return super.performAccessibilityAction(action, args);
         return true;

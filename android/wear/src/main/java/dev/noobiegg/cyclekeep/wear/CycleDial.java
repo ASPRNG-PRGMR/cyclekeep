@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 package dev.noobiegg.cyclekeep.wear;
 
+import android.animation.ArgbEvaluator;
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.*;
@@ -8,62 +9,69 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.animation.DecelerateInterpolator;
-
 import java.util.function.IntConsumer;
 
-import static dev.noobiegg.cyclekeep.wear.DialMath.DAYS;
-import static dev.noobiegg.cyclekeep.wear.RingActivity.MINT;
-import static dev.noobiegg.cyclekeep.wear.RingActivity.PINK;
+import static dev.noobiegg.cyclekeep.wear.WatchDemo.TODAY;
 
 final class CycleDial extends View {
-    private static final float STEP = 360f / DAYS;
-    private final android.animation.ArgbEvaluator colors = new android.animation.ArgbEvaluator();
+    static final int[] PHASE = {0xfffd686d, 0xff48c8ad, 0xffffd045, 0xffbb9af8};
+    private final ArgbEvaluator colors = new ArgbEvaluator();
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final boolean[] flow;
+    private final WatchDemo model;
     private final IntConsumer select;
     private final int slop;
     private final ValueAnimator motion = ValueAnimator.ofFloat(0, 1);
     private float cursor, start, end, tail, initialTrail;
-    private int selected;
+    private int tint, fromColor, toColor;
     private boolean dragging;
-    private boolean motionEnabled = true;
     private float downX, downY;
 
-    CycleDial(Context context, boolean[] flow, int initial, IntConsumer select) {
+    CycleDial(Context context, WatchDemo model, IntConsumer select) {
         super(context);
-        this.flow = flow;
+        this.model = model;
         this.select = select;
-        selected = initial;
-        cursor = tail = initial - 1;
+        cursor = tail = DialMath.angle(model.day - model.start, model.length);
+        tint = marker();
         slop = ViewConfiguration.get(context).getScaledTouchSlop();
         paint.setStrokeCap(Paint.Cap.ROUND);
         motion.setInterpolator(new DecelerateInterpolator(1.4f));
         motion.addUpdateListener(a -> {
             float t = a.getAnimatedFraction();
             cursor = start + (end - start) * t;
+            tint = (int)colors.evaluate(t, fromColor, toColor);
             // Let the back of the marker catch up as the leading edge settles.
             tail = cursor + initialTrail * (1 - t) - Math.signum(end - start)
-                    * Math.min(1.35f, Math.abs(end - start) * t * (1 - t) * 2);
+                    * Math.min(17f, Math.abs(end - start) * t * (1 - t) * 2);
             invalidate();
         });
     }
 
-    void setMotionEnabled(boolean enabled) {
-        motionEnabled = enabled;
-        if (!enabled) moveTo(selected);
+    private int phase(int n) {
+        int phase = model.phase(n);
+        return phase < 0 && (model.entry(n) & 1) != 0 ? 0 : phase;
     }
 
-    void moveTo(int day) {
-        selected = day;
+    private int marker() {
+        int phase = phase(model.day);
+        return phase < 0 ? RingActivity.INK : PHASE[phase];
+    }
+
+    void update() {
         invalidate();
-        if (dragging) return;
+        if (dragging) {
+            tint = marker();
+            return;
+        }
         motion.cancel();
         start = cursor;
+        fromColor = tint;
+        toColor = marker();
         initialTrail = tail - cursor;
-        end = DialMath.nearest(start, day - 1);
-        float distance = Math.abs(end - start);
-        if (distance < .01f || !motionEnabled || !ValueAnimator.areAnimatorsEnabled()) {
+        end = DialMath.nearest(start, DialMath.angle(model.day - model.start, model.length));
+        float distance = Math.abs(end - start) / 11;
+        if (distance < .01f || !ValueAnimator.areAnimatorsEnabled()) {
             cursor = tail = end;
+            tint = toColor;
             return;
         }
         motion.setDuration((long) (155 + 65 * Math.sqrt(distance)));
@@ -73,7 +81,8 @@ final class CycleDial extends View {
     @Override public boolean onTouchEvent(MotionEvent event) {
         float x = event.getX() - getWidth()/2f;
         float y = event.getY() - getHeight()/2f;
-        float position = DialMath.position(x, y);
+        float angle = DialMath.touch(x, y);
+        int day = model.start + DialMath.index(angle, model.length);
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 if (Math.hypot(x, y) < getWidth() * .36) return false;
@@ -85,59 +94,56 @@ final class CycleDial extends View {
                 if (Math.hypot(x, y) < getWidth() * .28) return true;
                 dragging = true;
                 motion.cancel();
-                cursor = tail = DialMath.nearest(cursor, position);
-                if (DialMath.day(position) != selected) select.accept(DialMath.day(position));
+                cursor = tail = DialMath.nearest(cursor, angle);
+                if (day != model.day) select.accept(day);
                 invalidate();
                 return true;
             case MotionEvent.ACTION_UP:
                 boolean tapped = !dragging;
                 dragging = false;
-                select.accept(tapped ? DialMath.day(position) : selected);
+                if (tapped) select.accept(day);
+                else update();
                 return true;
             case MotionEvent.ACTION_CANCEL:
                 dragging = false;
-                moveTo(selected);
+                update();
                 return true;
             default:
                 return true;
         }
     }
 
-    private int color(int day) {
-        return flow[day] ? PINK : MINT;
-    }
-
     @Override protected void onDraw(Canvas canvas) {
         float r = Math.min(getWidth(), getHeight()) / 2f;
         canvas.translate(getWidth()/2f, getHeight()/2f);
         canvas.scale(r/100, r/100);
-        canvas.save();
-        paint.setStrokeWidth(5);
-        float progress = cursor - DAYS * (float)Math.floor(cursor / DAYS);
-        for (int i = 0; i < DAYS; i++) {
-            paint.setColor(color(i + 1));
-            float lit = Math.max(0, Math.min(1, progress - i + 1));
-            if (i > 0) lit *= Math.min(1, DAYS - progress);
-            paint.setAlpha(90 + Math.round(165 * lit));
-            canvas.drawLine(0, -92, 0, -85, paint);
-            canvas.rotate(STEP);
+        paint.setStrokeWidth(6);
+        for (int i = 0; i < model.length; i++) {
+            int n = model.start + i;
+            int phase = phase(n);
+            canvas.save();
+            canvas.rotate(DialMath.angle(i, model.length));
+            paint.setColor(phase >= 0 ? PHASE[phase] : n <= TODAY ? RingActivity.MUTED : 0xff443a43);
+            canvas.drawLine(0, -93, 0, -82, paint);
+            if ((model.entry(n) & 15) != 0) {
+                paint.setColor((model.entry(n) & 1) != 0 ? PHASE[0] : RingActivity.INK);
+                canvas.drawCircle(0, -75, 2.5f, paint);
+            }
+            canvas.restore();
         }
-        canvas.restore();
 
-        int tick = (int)Math.floor(cursor);
-        int tint = color(DialMath.day(tick));
-        int next = color(DialMath.day(tick + 1));
-        paint.setColor((int)colors.evaluate(cursor - tick, tint, next));
+        paint.setColor(tint);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(8);
-        canvas.drawArc(-88.5f, -88.5f, 88.5f, 88.5f,
-                -90 + Math.min(cursor, tail) * STEP, Math.abs(cursor - tail) * STEP, false, paint);
+        canvas.drawArc(-87, -87, 87, 87, -90 + Math.min(cursor, tail),
+                Math.abs(cursor - tail), false, paint);
         paint.setStyle(Paint.Style.FILL);
-        canvas.rotate(cursor * STEP);
-        canvas.drawCircle(0, -88.5f, 8, paint);
+        canvas.rotate(cursor);
+        paint.setColor(RingActivity.INK);
+        canvas.drawCircle(0, -87, 9.75f, paint);
         paint.setColor(Color.BLACK);
-        canvas.drawCircle(0, -88.5f, 4, paint);
-        paint.setColor(Color.WHITE);
-        canvas.drawCircle(0, -88.5f, 2, paint);
+        canvas.drawCircle(0, -87, 7.25f, paint);
+        paint.setColor(tint);
+        canvas.drawCircle(0, -87, 5, paint);
     }
 }
