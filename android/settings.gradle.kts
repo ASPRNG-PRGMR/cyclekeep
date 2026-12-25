@@ -7,3 +7,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "Cyclekeep"
 include(":app")
+include(":wear")
