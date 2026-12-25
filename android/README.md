@@ -13,7 +13,7 @@ A Kotlin/Jetpack Compose app that keeps health data offline on phones and tablet
 - GitHub release checks on app open, an optional portable backup, an automatic encrypted temporary copy, and a user-approved signed APK install.
 - Single-column layout. Tablets fit a portrait phone viewport at standard Android text size for previewing the same layout and content. Adjust the scale from 80% to 120% under Settings → Display zoom.
 
-Laptop recovery uses manually exported backup files, with no network setup. There is no watch app, background backup, or separate app lock yet. This is an early development build. Use the device screen lock, and keep a portable backup and its passphrase somewhere accessible without this device. Uninstalling or clearing app storage removes local records and the device key.
+Laptop recovery uses manually exported backup files, with no network setup. The [standalone Wear OS demo](wear/README.md) uses sample data. Watch sync, background backup and a separate app lock are still planned. This is an early development build. Use the device screen lock, and keep a portable backup and its passphrase somewhere accessible without this device. Uninstalling or clearing app storage removes local records and the device key.
 
 ## Next-period reminders
 

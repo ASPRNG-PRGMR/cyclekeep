@@ -6,7 +6,7 @@ Cyclekeep should make daily recording comfortable, keep intimate information und
 
 ## Daily use
 
-Phones and watches are the main targets. Android phones and tablets have an offline native app today; a Wear OS companion is a future milestone. Laptop use is for keeping backup files and recovery, with no server or private network setup required.
+Phones and watches are the main targets. Android phones and tablets have an offline native app. The [Wear OS demo](android/wear/README.md) uses sample data while phone sync remains a future milestone. Laptop use is for keeping backup files and recovery, with no server or private network setup required.
 
 - Record bleeding, spotting, period starts, optional phase labels, pain, symptoms and notes.
 - Revisit dates in a readable calendar and filter past records.

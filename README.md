@@ -4,11 +4,21 @@
 
 A private period tracker that keeps your history on your own devices, with a recoverable copy on your laptop.
 
-**Status: native Android public preview, v0.3.2.** Cyclekeep keeps health history on the device in an Android app for phones and tablets in [`android/`](android/README.md). Galaxy Watch 4 support is still planned. Laptop recovery uses manually exported files.
+**Status: native Android public preview, v0.3.2.** Cyclekeep keeps health history on the device in an Android app for phones and tablets in [`android/`](android/README.md). A separate [Wear OS demo](android/wear/README.md) runs on the Galaxy Watch4 Classic with sample data. Laptop recovery uses manually exported files.
 
 ## Download
 
+### Android phones and tablets
+
 [Download v0.3.2](https://github.com/ASPRNG-PRGMR/cyclekeep/releases/tag/v0.3.2). Android 10 or newer is required. The release page includes the signed APK and checksums. If you have v0.2.2 or newer, you can update from **Settings → App updates**.
+
+### Galaxy Watch4 Classic and Wear OS
+
+1. On your computer, download the [watch APK](https://github.com/ASPRNG-PRGMR/cyclekeep/releases/download/watch-v0.1.0-demo/cyclekeep-watch-0.1.0-demo.apk) and [SHA256SUMS](https://github.com/ASPRNG-PRGMR/cyclekeep/releases/download/watch-v0.1.0-demo/SHA256SUMS).
+2. Follow the [watch installation guide](android/wear/README.md#install-on-your-watch) to verify the download, pair the watch over Wi-Fi and install with ADB.
+3. Open **Cyclekeep** on the watch. Swipe between Calendar, Check-in, Care and History. Turn the bezel to browse and double-tap to return to today.
+
+**This is a standalone demo.** It uses fixed sample dates, resets when the activity is recreated and does not sync with the phone. The [watch source and screenshots](android/wear/) are in the Wear OS module.
 
 ## Android app
 
@@ -31,7 +41,7 @@ Keep an encrypted export and its passphrase outside the device before depending 
 
 Losing a phone should not mean losing years of period history. This project started after someone very precious to me lost her previous tracking data.
 
-Phones and watches are the main daily-use targets. The laptop is a place to keep backup files; no server, VPN or synchronization setup is needed. A native watch companion is still planned. See [product direction](README-intended.md).
+Phones and watches are the main daily-use targets. The laptop is a place to keep backup files; no server, VPN or synchronization setup is needed. Watch-to-phone sync is planned. See [product direction](README-intended.md).
 
 ## Backup and recovery
 
