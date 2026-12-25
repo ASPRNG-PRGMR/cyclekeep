@@ -26,6 +26,7 @@ final class CycleDial extends View {
     private float cursor, start, end, tail, initialTrail;
     private int selected;
     private boolean dragging;
+    private boolean motionEnabled = true;
     private float downX, downY;
 
     CycleDial(Context context, boolean[] flow, int initial, IntConsumer select) {
@@ -47,6 +48,11 @@ final class CycleDial extends View {
         });
     }
 
+    void setMotionEnabled(boolean enabled) {
+        motionEnabled = enabled;
+        if (!enabled) moveTo(selected);
+    }
+
     void moveTo(int day) {
         selected = day;
         invalidate();
@@ -56,7 +62,7 @@ final class CycleDial extends View {
         initialTrail = tail - cursor;
         end = DialMath.nearest(start, day - 1);
         float distance = Math.abs(end - start);
-        if (distance < .01f || !ValueAnimator.areAnimatorsEnabled()) {
+        if (distance < .01f || !motionEnabled || !ValueAnimator.areAnimatorsEnabled()) {
             cursor = tail = end;
             return;
         }
