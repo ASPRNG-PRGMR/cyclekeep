@@ -70,8 +70,11 @@ final class CycleDial extends View {
             tint = toColor;
             return;
         }
-        motion.setDuration((long) (155 + 65 * Math.sqrt(distance)));
+        motion.setDuration((long) (90 + 55 * Math.sqrt(distance)));
         motion.start();
+        // Advance one display frame immediately. Rapid detents can otherwise keep
+        // cancelling the animator at fraction zero before the next vsync.
+        motion.setCurrentPlayTime(16);
     }
 
     @Override public boolean onTouchEvent(MotionEvent event) {
