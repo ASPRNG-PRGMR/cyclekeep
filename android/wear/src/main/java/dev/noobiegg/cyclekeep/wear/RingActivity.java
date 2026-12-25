@@ -12,14 +12,14 @@ import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 
 public class RingActivity extends Activity {
-    private static final int TODAY = 11;
-    private static final int DAYS = 28;
-    private static final int PINK = 0xffff90aa;
-    private static final int MINT = 0xffabe1b1;
+    static final int TODAY = 11;
+    static final int DAYS = DialMath.DAYS;
+    static final int PINK = 0xffff90aa;
+    static final int MINT = 0xffabe1b1;
     private int day = TODAY;
     private final boolean[] flow = new boolean[DAYS + 1];
     private FrameLayout screen;
-    private Ring ring;
+    private CycleDial ring;
     private TextView date, number, caption, action;
 
     @Override public void onCreate(Bundle state) {
@@ -29,7 +29,7 @@ public class RingActivity extends Activity {
         screen.setBackgroundColor(Color.BLACK);
         setContentView(screen);
         getWindow().getInsetsController().hide(WindowInsets.Type.systemBars());
-        ring = new Ring();
+        ring = new CycleDial(this, flow, TODAY, this::select);
         screen.addView(ring);
         date = label(14, -51, 32);
         number = label(35, -16, 46);
@@ -73,7 +73,7 @@ public class RingActivity extends Activity {
         pill.setColor(flow[day] ? 0xff411e2b : 0xff173527);
         float dp = getResources().getDisplayMetrics().density;
         action.setBackground(new android.graphics.drawable.InsetDrawable(pill, (int)(13*dp), (int)(7*dp), (int)(13*dp), (int)(7*dp)));
-        ring.invalidate();
+        ring.moveTo(day);
     }
 
     @Override public boolean dispatchGenericMotionEvent(MotionEvent event) {
@@ -85,42 +85,4 @@ public class RingActivity extends Activity {
         return super.dispatchGenericMotionEvent(event);
     }
 
-    private class Ring extends View {
-        final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        Ring() { super(RingActivity.this); }
-
-        @Override public boolean onTouchEvent(MotionEvent event) {
-            float x = event.getX() - getWidth()/2f;
-            float y = event.getY() - getHeight()/2f;
-            if (event.getActionMasked() == MotionEvent.ACTION_DOWN
-                    && Math.hypot(x, y) < getWidth() * .36) return false;
-            if (event.getActionMasked() == MotionEvent.ACTION_DOWN
-                    || event.getActionMasked() == MotionEvent.ACTION_MOVE) {
-                double turns = Math.atan2(x, -y) / (2 * Math.PI);
-                select(1 + Math.floorMod((int)Math.round(turns * DAYS), DAYS));
-            }
-            return true;
-        }
-
-        @Override protected void onDraw(Canvas canvas) {
-            float r = Math.min(getWidth(), getHeight()) / 2f;
-            canvas.translate(getWidth()/2f, getHeight()/2f);
-            canvas.scale(r/100, r/100);
-            for (int i = 1; i <= DAYS; i++) {
-                paint.setColor(flow[i] ? PINK : MINT);
-                paint.setAlpha(i <= day ? 255 : 90);
-                paint.setStrokeWidth(5);
-                paint.setStrokeCap(Paint.Cap.ROUND);
-                canvas.drawLine(0, -92, 0, -85, paint);
-                if (i == day) {
-                    canvas.drawCircle(0, -88.5f, 8, paint);
-                    paint.setColor(Color.BLACK);
-                    canvas.drawCircle(0, -88.5f, 4, paint);
-                    paint.setColor(Color.WHITE);
-                    canvas.drawCircle(0, -88.5f, 2, paint);
-                }
-                canvas.rotate(360f / DAYS);
-            }
-        }
-    }
 }
