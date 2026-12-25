@@ -26,11 +26,15 @@ public class RingActivity extends Activity {
     private boolean more, phases;
     private int option, plan, cycle = CURRENT - 1;
     private float scale;
+    private Typeface bold, regular, serif;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().setDecorFitsSystemWindows(false);
         scale = getResources().getDisplayMetrics().widthPixels / 450f;
+        bold = getResources().getFont(R.font.liberation_bold);
+        regular = getResources().getFont(R.font.liberation_sans);
+        serif = getResources().getFont(R.font.liberation_serif);
         pager = new WatchPager(this, this::home);
         pager.setBackgroundColor(Color.BLACK);
         setContentView(pager);
@@ -85,7 +89,7 @@ public class RingActivity extends Activity {
     }
 
     private TextView label(FrameLayout panel, String value, float y, float size, int color) {
-        return text(panel, value, 225, y, size, color, Typeface.DEFAULT_BOLD, 400, size * 1.35f);
+        return text(panel, value, 225, y, size, color, bold, 400, size * 1.35f);
     }
 
     private GradientDrawable shape(int color, float radius) {
@@ -104,7 +108,7 @@ public class RingActivity extends Activity {
 
     private void action(FrameLayout panel, String value, int y, int width, boolean done, Runnable tap) {
         TextView view = text(panel, value, 225, y, 32, done ? SAGE : ON,
-                Typeface.DEFAULT_BOLD, width, 86);
+                bold, width, 86);
         button(view, done ? GREEN : PINK, 44, false, tap);
     }
 
@@ -142,14 +146,14 @@ public class RingActivity extends Activity {
 
     private void stats(int dir) {
         stats.removeAllViews();
-        text(stats, model.heading(), 162, more ? 55 : 43, 29, PINK, Typeface.DEFAULT_BOLD, 310, 38);
+        text(stats, model.heading(), 162, more ? 55 : 43, 29, PINK, bold, 310, 38);
         String info = model.info();
         if (more) {
             int days = model.count(true);
             String[] lines = {days + (days == 1 ? " day" : " days") + " bleeding",
                     model.count(false) + " entries", "Start · " + model.date(model.start)};
             for (int i = 0; i < lines.length; i++)
-                text(stats, lines[i], 162, 117 + i * 42, 29, INK, Typeface.DEFAULT_BOLD, 314, 39);
+                text(stats, lines[i], 162, 117 + i * 42, 29, INK, bold, 314, 39);
             int end = model.start + model.length;
             info = model.cycle == CURRENT ? "Next in ~" + (end - model.day) + "d" : "End · " + model.date(end - 1);
         } else {
@@ -158,14 +162,14 @@ public class RingActivity extends Activity {
             String suffix = "/ " + (model.cycle == CURRENT ? "~" : "") + model.length;
             int width = number.length() == 1 ? 54 : 101;
             int center = model.cycle == CURRENT ? 154 : 166;
-            text(stats, prefix, center - width/2f - 39, 139, 31, INK, Typeface.DEFAULT, 76, 42);
-            TextView day = text(stats, number, center, 112, 103, INK, Typeface.SERIF, 126, 132);
+            text(stats, prefix, center - width/2f - 34, 139, 31, INK, regular, 76, 42);
+            TextView day = text(stats, number, center, 114, 103, INK, serif, 126, 132);
             day.setLetterSpacing(-.04f);
             enter(day, dir, 32);
-            text(stats, suffix, center + width/2f + 44, 139, 31, MUTED, Typeface.DEFAULT, 90, 42);
+            text(stats, suffix, center + width/2f + 41, 139, 31, MUTED, regular, 90, 42);
             int phase = model.phase(model.day);
             String name = phase < 0 ? (model.day > TODAY ? "Upcoming" : "No phase") : OPTIONS[4 + phase];
-            TextView tag = text(stats, name, 162, 189, 31, INK, Typeface.DEFAULT_BOLD, 310, 44);
+            TextView tag = text(stats, name, 162, 189, 31, INK, bold, 310, 44);
             if (phase >= 0) {
                 Drawable graphic = getDrawable(ICONS[phase + 4]);
                 graphic.setBounds(0, 0, px(38), px(38));
@@ -174,16 +178,16 @@ public class RingActivity extends Activity {
                 tag.getLayoutParams().width = px(48) + (int)Math.ceil(tag.getPaint().measureText(name));
                 ((FrameLayout.LayoutParams)tag.getLayoutParams()).leftMargin = px(162) - tag.getLayoutParams().width/2;
             }
-            text(stats, model.next(), 162, 232, 29, INK, Typeface.DEFAULT_BOLD, 316, 38);
+            text(stats, model.next(), 162, 232, 29, INK, bold, 316, 38);
         }
-        text(stats, info, 162, more ? 263 : 274, 28, MUTED, Typeface.DEFAULT, 300, 40);
+        text(stats, info, 162, more ? 263 : 274, 28, MUTED, regular, 300, 40);
     }
 
     private void checkIn(int dir) {
         check.removeAllViews();
         if (model.day > TODAY) {
             label(check, model.date(model.day), 143, 31, PINK);
-            text(check, "Future date", 225, 199, 54, INK, Typeface.SERIF, 380, 72);
+            text(check, "Future date", 225, 199, 54, INK, serif, 380, 72);
             action(check, "Go to today", 289, 250, false, this::home);
             return;
         }
@@ -192,7 +196,7 @@ public class RingActivity extends Activity {
             boolean phaseTab = i == 1;
             boolean active = phases == phaseTab;
             TextView tab = text(check, phaseTab ? "Phase" : "Symptoms", phaseTab ? 315 : 164,
-                    112, 27, active ? ON : INK, Typeface.DEFAULT_BOLD, phaseTab ? 115 : 175, 59);
+                    112, 27, active ? ON : INK, bold, phaseTab ? 115 : 175, 59);
             tab.setSelected(active);
             button(tab, active ? PINK : TILE, 30, false, () -> {
                 phases = phaseTab;
@@ -214,8 +218,8 @@ public class RingActivity extends Activity {
             tile.setSelected(chosen);
             tile.setContentDescription(OPTIONS[index]);
             icon(tile, ICONS[index], 93, 25, 36, phases ? 0 : color);
-            text(tile, OPTIONS[index], 93, 61, 28, color, Typeface.DEFAULT_BOLD, 183, 37);
-            if (chosen) text(tile, "✓", 161, 24, 27, PINK, Typeface.DEFAULT_BOLD, 32, 36);
+            text(tile, OPTIONS[index], 93, 61, 28, color, bold, 183, 37);
+            if (chosen) text(tile, "✓", 161, 24, 27, PINK, bold, 32, 36);
             if (option == i) enter(tile, dir, 30);
         }
         ImageView cancel = icon(check, R.drawable.ic_close, 153, 369, 72, INK);
@@ -226,7 +230,7 @@ public class RingActivity extends Activity {
             checkIn(0);
             pager.goTo(0);
         });
-        TextView save = text(check, "Save", 268, 369, 32, ON, Typeface.DEFAULT_BOLD, 130, 72);
+        TextView save = text(check, "Save", 268, 369, 32, ON, bold, 130, 72);
         button(save, PINK, 36, false, () -> pager.commitAfterTap(() -> {
             model.save();
             ring.update();
@@ -243,7 +247,7 @@ public class RingActivity extends Activity {
         String[] notes = {done ? "Taken · Today" : "Today · 09:00", "27 Dec · 10:30", "Around 4 Jan"};
         int delta = plan == 0 ? 0 : 20;
         icon(care, icons[plan], 225, 83 + delta, 68, done ? SAGE : 0xffc6bdf2);
-        enter(text(care, names[plan], 225, 154 + delta, 54, INK, Typeface.SERIF, 425, 72), dir, 21);
+        enter(text(care, names[plan], 225, 155 + delta, 54, INK, serif, 425, 72), dir, 21);
         label(care, notes[plan], 211 + delta, 31, PINK);
         if (plan == 0) {
             for (int i = 0; i < 7; i++) {
@@ -251,7 +255,7 @@ public class RingActivity extends Activity {
                 boolean marked = i < 5 || (i == 5 && done);
                 String value = missed ? "×" : marked ? "✓" : String.valueOf(17 + i);
                 TextView dose = text(care, value, 63 + i * 54, 273, 26, missed ? PINK : marked ? SAGE : INK,
-                        Typeface.DEFAULT_BOLD, 50, 50);
+                        bold, 50, 50);
                 GradientDrawable bg = shape(missed ? TINT : marked ? GREEN : TILE, 18);
                 if (i == 5) bg.setStroke(px(1), PINK);
                 dose.setBackground(bg);
@@ -283,7 +287,7 @@ public class RingActivity extends Activity {
             int x = 90 + i * 54;
             boolean active = i == cycle;
             TextView length = text(history, String.valueOf(LENGTHS[i]), x, 222 - h, 27,
-                    active ? PINK : MUTED, Typeface.DEFAULT_BOLD, 54, 36);
+                    active ? PINK : MUTED, bold, 54, 36);
             FrameLayout bar = new FrameLayout(this);
             place(history, bar, x, 242 - h/2, 45, h);
             button(bar, active ? PINK : 0xff76637d, 9, false, () -> {
