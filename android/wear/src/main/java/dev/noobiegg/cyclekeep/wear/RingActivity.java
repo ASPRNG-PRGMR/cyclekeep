@@ -27,6 +27,12 @@ public class RingActivity extends Activity {
     private int option, plan, cycle = CURRENT - 1;
     private float scale;
     private Typeface bold, regular, serif;
+    private TextView heading, prefix, dayNumber, suffix, phaseTag, next, caption;
+    private final TextView[] totals = new TextView[3];
+    private final FrameLayout[] options = new FrameLayout[4];
+    private final GradientDrawable[] outlines = new GradientDrawable[4];
+    private int displayedPhase = Integer.MIN_VALUE;
+    private boolean checkDirty;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -40,19 +46,27 @@ public class RingActivity extends Activity {
         setContentView(pager);
         getWindow().getInsetsController().hide(WindowInsets.Type.systemBars());
         calendar = page("Calendar");
-        check = page("Check-in");
+        check = new FrameLayout(this) {
+            @Override protected void onVisibilityChanged(View changed, int visibility) {
+                super.onVisibilityChanged(changed, visibility);
+                if (visibility == VISIBLE && checkDirty) checkIn();
+            }
+        };
+        check.setAccessibilityPaneTitle("Check-in");
+        pager.addView(check);
         care = page("Care");
         history = page("History");
         ring = new CycleDial(this, model, this::select);
         calendar.addView(ring);
         stats = new FrameLayout(this);
         place(calendar, stats, 225, 225, 324, 300);
+        createStats();
         stats.setOnClickListener(v -> {
             more = !more;
             stats(0);
         });
         stats(0);
-        checkIn(0);
+        checkIn();
         care(0);
         history(0);
     }
@@ -99,11 +113,12 @@ public class RingActivity extends Activity {
         return bg;
     }
 
-    private void button(View view, int color, float radius, boolean focus, Runnable action) {
+    private GradientDrawable button(View view, int color, float radius, boolean focus, Runnable action) {
         GradientDrawable bg = shape(color, radius);
         if (focus) bg.setStroke(px(3), PINK);
         view.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33ffffff), bg, null));
         view.setOnClickListener(v -> action.run());
+        return bg;
     }
 
     private void action(FrameLayout panel, String value, int y, int width, boolean done, Runnable tap) {
@@ -141,49 +156,96 @@ public class RingActivity extends Activity {
         stats(dir);
         phases = false;
         option = 0;
-        checkIn(0);
+        // An invisible check-in previously rebuilt its entire grid on every detent.
+        checkDirty = true;
+        if (check.getVisibility() == View.VISIBLE) checkIn();
+    }
+
+    private void createStats() {
+        heading = text(stats, "", 162, 43, 29, PINK, bold, 310, 38);
+        prefix = text(stats, "", 85, 139, 31, INK, regular, 76, 42);
+        dayNumber = text(stats, "", 154, 114, 103, INK, serif, 126, 132);
+        dayNumber.setLetterSpacing(-.04f);
+        suffix = text(stats, "", 245, 139, 31, MUTED, regular, 90, 42);
+        phaseTag = text(stats, "", 162, 189, 31, INK, bold, 310, 44);
+        phaseTag.setCompoundDrawablePadding(px(7));
+        next = text(stats, "", 162, 232, 29, INK, bold, 316, 38);
+        for (int i = 0; i < totals.length; i++)
+            totals[i] = text(stats, "", 162, 117 + i * 42, 29, INK, bold, 314, 39);
+        caption = text(stats, "", 162, 274, 28, MUTED, regular, 300, 40);
+    }
+
+    private void setText(TextView label, String value) {
+        if (!value.contentEquals(label.getText())) label.setText(value);
     }
 
     private void stats(int dir) {
-        stats.removeAllViews();
-        text(stats, model.heading(), 162, more ? 55 : 43, 29, PINK, bold, 310, 38);
-        String info = model.info();
+        setText(heading, model.heading());
+        heading.setTranslationY(more ? px(12) : 0);
+        caption.setTranslationY(more ? -px(11) : 0);
+        int visible = more ? View.INVISIBLE : View.VISIBLE;
+        prefix.setVisibility(visible);
+        dayNumber.setVisibility(visible);
+        suffix.setVisibility(visible);
+        phaseTag.setVisibility(visible);
+        next.setVisibility(visible);
+        for (TextView total : totals) total.setVisibility(more ? View.VISIBLE : View.INVISIBLE);
         if (more) {
             int days = model.count(true);
-            String[] lines = {days + (days == 1 ? " day" : " days") + " bleeding",
-                    model.count(false) + " entries", "Start · " + model.date(model.start)};
-            for (int i = 0; i < lines.length; i++)
-                text(stats, lines[i], 162, 117 + i * 42, 29, INK, bold, 314, 39);
+            setText(totals[0], days + (days == 1 ? " day" : " days") + " bleeding");
+            setText(totals[1], model.count(false) + " entries");
+            setText(totals[2], "Start · " + model.date(model.start));
             int end = model.start + model.length;
-            info = model.cycle == CURRENT ? "Next in ~" + (end - model.day) + "d" : "End · " + model.date(end - 1);
-        } else {
-            String prefix = model.cycle < 0 ? "Date" : "Day";
-            String number = String.valueOf(model.day - model.start + 1);
-            String suffix = "/ " + (model.cycle == CURRENT ? "~" : "") + model.length;
-            int width = number.length() == 1 ? 54 : 101;
-            int center = model.cycle == CURRENT ? 154 : 166;
-            text(stats, prefix, center - width/2f - 34, 139, 31, INK, regular, 76, 42);
-            TextView day = text(stats, number, center, 114, 103, INK, serif, 126, 132);
-            day.setLetterSpacing(-.04f);
-            enter(day, dir, 32);
-            text(stats, suffix, center + width/2f + 41, 139, 31, MUTED, regular, 90, 42);
-            int phase = model.phase(model.day);
-            String name = phase < 0 ? (model.day > TODAY ? "Upcoming" : "No phase") : OPTIONS[4 + phase];
-            TextView tag = text(stats, name, 162, 189, 31, INK, bold, 310, 44);
-            if (phase >= 0) {
-                Drawable graphic = getDrawable(ICONS[phase + 4]);
-                graphic.setBounds(0, 0, px(38), px(38));
-                tag.setCompoundDrawablePadding(px(7));
-                tag.setCompoundDrawables(graphic, null, null, null);
-                tag.getLayoutParams().width = px(48) + (int)Math.ceil(tag.getPaint().measureText(name));
-                ((FrameLayout.LayoutParams)tag.getLayoutParams()).leftMargin = px(162) - tag.getLayoutParams().width/2;
-            }
-            text(stats, model.next(), 162, 232, 29, INK, bold, 316, 38);
+            setText(caption, model.cycle == CURRENT ? "Next in ~" + (end - model.day) + "d"
+                    : "End · " + model.date(end - 1));
+            return;
         }
-        text(stats, info, 162, more ? 263 : 274, 28, MUTED, regular, 300, 40);
+
+        int index = model.day - model.start + 1;
+        int offset = model.cycle == CURRENT ? 0 : 12;
+        int inset = index < 10 ? 23 : 0;
+        prefix.setTranslationX(px(offset + inset));
+        dayNumber.setTranslationX(px(offset));
+        suffix.setTranslationX(px(offset - inset));
+        setText(prefix, model.cycle < 0 ? "Date" : "Day");
+        setText(dayNumber, String.valueOf(index));
+        setText(suffix, "/ " + (model.cycle == CURRENT ? "~" : "") + model.length);
+        enter(dayNumber, dir, 32);
+        setText(next, model.next());
+        setText(caption, model.info());
+        updatePhase();
     }
 
-    private void checkIn(int dir) {
+    private void updatePhase() {
+        int phase = model.day > TODAY ? -2 : model.phase(model.day);
+        if (phase == displayedPhase) return;
+        displayedPhase = phase;
+        String name = phase < 0 ? (phase == -2 ? "Upcoming" : "No phase") : OPTIONS[4 + phase];
+        phaseTag.setText(name);
+        Drawable graphic = null;
+        int width = px(310);
+        if (phase >= 0) {
+            graphic = getDrawable(ICONS[phase + 4]);
+            graphic.setBounds(0, 0, px(38), px(38));
+            width = px(48) + (int)Math.ceil(phaseTag.getPaint().measureText(name));
+        }
+        phaseTag.setCompoundDrawables(graphic, null, null, null);
+        FrameLayout.LayoutParams params = (FrameLayout.LayoutParams)phaseTag.getLayoutParams();
+        params.width = width;
+        params.leftMargin = px(162) - width/2;
+        phaseTag.setLayoutParams(params);
+    }
+
+    private void turnOption(int step) {
+        if (model.day > TODAY) return;
+        outlines[option].setStroke(0, Color.TRANSPARENT);
+        option = Math.floorMod(option + step, 4);
+        outlines[option].setStroke(px(3), PINK);
+        enter(options[option], step, 30);
+    }
+
+    private void checkIn() {
+        checkDirty = false;
         check.removeAllViews();
         if (model.day > TODAY) {
             label(check, model.date(model.day), 143, 31, PINK);
@@ -201,7 +263,7 @@ public class RingActivity extends Activity {
             button(tab, active ? PINK : TILE, 30, false, () -> {
                 phases = phaseTab;
                 option = 0;
-                checkIn(0);
+                checkIn();
             });
         }
         for (int i = 0; i < 4; i++) {
@@ -210,24 +272,24 @@ public class RingActivity extends Activity {
             int color = chosen ? PINK : INK;
             FrameLayout tile = new FrameLayout(this);
             place(check, tile, 129 + 192 * (i % 2), 192 + 92 * (i / 2), 186, 85);
-            button(tile, chosen ? TINT : TILE, 27, option == i, () -> {
+            options[i] = tile;
+            outlines[i] = button(tile, chosen ? TINT : TILE, 27, option == i, () -> {
                 option = index % 4;
                 model.toggle(index);
-                checkIn(0);
+                checkIn();
             });
             tile.setSelected(chosen);
             tile.setContentDescription(OPTIONS[index]);
             icon(tile, ICONS[index], 93, 25, 36, phases ? 0 : color);
             text(tile, OPTIONS[index], 93, 61, 28, color, bold, 183, 37);
             if (chosen) text(tile, "✓", 161, 24, 27, PINK, bold, 32, 36);
-            if (option == i) enter(tile, dir, 30);
         }
         ImageView cancel = icon(check, R.drawable.ic_close, 153, 369, 72, INK);
         cancel.setPadding(px(13), px(13), px(13), px(13));
         cancel.setContentDescription("Cancel check-in");
         button(cancel, 0xff30292f, 36, false, () -> {
             model.cancel();
-            checkIn(0);
+            checkIn();
             pager.goTo(0);
         });
         TextView save = text(check, "Save", 268, 369, 32, ON, bold, 130, 72);
@@ -311,7 +373,7 @@ public class RingActivity extends Activity {
         int step = -(int)Math.signum(event.getAxisValue(MotionEvent.AXIS_SCROLL));
         switch (pager.current()) {
             case 0: select(model.day + step); break;
-            case 1: option = Math.floorMod(option + step, 4); checkIn(step); break;
+            case 1: turnOption(step); break;
             case 2: plan = Math.floorMod(plan + step, 3); care(step); break;
             case 3: cycle = Math.floorMod(cycle + step, CURRENT); history(step); break;
         }
