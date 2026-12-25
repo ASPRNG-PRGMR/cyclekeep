@@ -21,7 +21,7 @@ final class CycleDial extends View {
     private final IntConsumer select;
     private final int slop;
     private final ValueAnimator motion = ValueAnimator.ofFloat(0, 1);
-    private float cursor, start, end, tail, initialTrail;
+    private float cursor, start, end;
     private int tint, fromColor, toColor;
     private boolean dragging;
     private float downX, downY;
@@ -30,7 +30,7 @@ final class CycleDial extends View {
         super(context);
         this.model = model;
         this.select = select;
-        cursor = tail = DialMath.angle(model.day - model.start, model.length);
+        cursor = DialMath.angle(model.day - model.start, model.length);
         tint = marker();
         slop = ViewConfiguration.get(context).getScaledTouchSlop();
         paint.setStrokeCap(Paint.Cap.ROUND);
@@ -39,9 +39,6 @@ final class CycleDial extends View {
             float t = a.getAnimatedFraction();
             cursor = start + (end - start) * t;
             tint = (int)colors.evaluate(t, fromColor, toColor);
-            // Let the back of the marker catch up as the leading edge settles.
-            tail = cursor + initialTrail * (1 - t) - Math.signum(end - start)
-                    * Math.min(17f, Math.abs(end - start) * t * (1 - t) * 2);
             invalidate();
         });
     }
@@ -66,11 +63,10 @@ final class CycleDial extends View {
         start = cursor;
         fromColor = tint;
         toColor = marker();
-        initialTrail = tail - cursor;
         end = DialMath.nearest(start, DialMath.angle(model.day - model.start, model.length));
         float distance = Math.abs(end - start) / 11;
         if (distance < .01f || !ValueAnimator.areAnimatorsEnabled()) {
-            cursor = tail = end;
+            cursor = end;
             tint = toColor;
             return;
         }
@@ -94,7 +90,7 @@ final class CycleDial extends View {
                 if (Math.hypot(x, y) < getWidth() * .28) return true;
                 dragging = true;
                 motion.cancel();
-                cursor = tail = DialMath.nearest(cursor, angle);
+                cursor = DialMath.nearest(cursor, angle);
                 if (day != model.day) select.accept(day);
                 invalidate();
                 return true;
@@ -132,12 +128,6 @@ final class CycleDial extends View {
             canvas.restore();
         }
 
-        paint.setColor(tint);
-        paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(8);
-        canvas.drawArc(-87, -87, 87, 87, -90 + Math.min(cursor, tail),
-                Math.abs(cursor - tail), false, paint);
-        paint.setStyle(Paint.Style.FILL);
         canvas.rotate(cursor);
         paint.setColor(RingActivity.INK);
         canvas.drawCircle(0, -87, 9.75f, paint);
